@@ -4,7 +4,7 @@ Our goal is to build a real-time cricket match centre for following scores and i
 
 **Current phase** — Phase 1 – Project Foundation
 
-**Current task** — Prompts 2 and 3 – Root Configuration and Express Backend Setup
+**Current task** — Prompt 3 – Organize Backend Using MVC Architecture
 
 ## Completed tasks
 
@@ -15,6 +15,7 @@ Our goal is to build a real-time cricket match centre for following scores and i
 - Added root scripts for the server and future client.
 - Set up Express with ES modules, JSON parsing, optional environment loading and nodemon.
 - Verified that the development server returns HTTP 200 at `GET /` and documented setup.
+- Moved the status route and controller into separate modules. Verified that direct startup and `npm run server` both preserve the original response.
 
 ## Pending tasks
 
@@ -24,6 +25,8 @@ Our goal is to build a real-time cricket match centre for following scores and i
 ## Architecture decisions
 
 Keep the React client and Node.js/Express server in one repository, with shared documentation in docs. MongoDB is the planned database.
+
+`server.js` starts the HTTP server. `src/app.js` exports the Express app and registers middleware and routes. The existing status endpoint keeps its text response. Future API endpoints will return JSON.
 
 ## Known issues
 
