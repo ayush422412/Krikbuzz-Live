@@ -4,7 +4,7 @@ Our goal is to build a real-time cricket match centre for following scores and i
 
 **Current phase** — Phase 1 – Project Foundation
 
-**Current task** — Prompts 4 and 5 – React Frontend and Redux Toolkit
+**Current task** — Prompts 5 and 6 – RTK Query and Environment Configuration
 
 ## Completed tasks
 
@@ -19,11 +19,16 @@ Our goal is to build a real-time cricket match centre for following scores and i
 - Set up React with Vite and verified the production build.
 - Connected Redux Toolkit through React Redux. Tested the example theme switch in both directions at mobile and desktop widths with no browser errors.
 
+- Registered the shared RTK Query reducer and middleware. Verified the theme state, production build and API base URL with a mocked request.
+- Confirmed that the client example matches the server default of port 5000 and Git ignores local environment files.
+
 ## Pending tasks
 
 - Update this file after each implementation prompt.
 
 ## Architecture decisions
+
+Feature modules can add endpoints to `baseApi` with `injectEndpoints`. RTK Query will manage cached server data.
 
 Keep the React client and Node.js/Express server in one repository, with shared documentation in docs. MongoDB is the planned database.
 

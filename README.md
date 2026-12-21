@@ -18,6 +18,8 @@ The landing page and backend status route run independently. Cricket features ar
 
 ## Run the frontend
 
+Copy `client/.env.example` to `client/.env`. If you change the backend port, update `VITE_API_BASE_URL` to match and restart Vite. Values prefixed with `VITE_` are public, so keep secrets out of them.
+
 With Node.js 24 installed, run these commands from the project root and open the local URL printed by Vite.
 
 ```sh
