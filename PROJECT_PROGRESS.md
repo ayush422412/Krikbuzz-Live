@@ -1,6 +1,16 @@
 # Krikbuzz Live
 
-**Phase 1 – Project Foundation completed**
+## Phase 2 – Authentication
+
+**Prompt 1 completed** – User model and authentication validation
+
+- Added a Mongoose User model with timestamps, normalized email addresses and a default fan role.
+- Verified imports, model validation and Zod signup and login rules. Signup requires at least eight password characters and rejects any supplied role.
+- Confirmed MongoDB rejected a duplicate email in a temporary collection, then removed the collection.
+
+Password hashing and authentication endpoints are still pending. Do not save signup passwords until hashing is in place.
+
+## Phase 1 – Project Foundation completed
 
 The project aims to provide a real-time cricket match centre. The foundation is ready for feature development.
 
@@ -25,7 +35,7 @@ server/
   server.js
   src/
     app.js
-    config/ controllers/ middleware/ models/ routes/ services/ utils/
+    config/ controllers/ middleware/ models/ routes/ services/ utils/ validators/
 docs/
 docker-compose.yml
 package.json

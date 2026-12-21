@@ -13,7 +13,8 @@
     "helmet": "^9.0.0",
     "mongoose": "^9.13.6",
     "pino": "^10.4.0",
-    "redis": "^6.4.0"
+    "redis": "^6.4.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "nodemon": "3.1.11",
