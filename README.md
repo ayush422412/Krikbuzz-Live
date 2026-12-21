@@ -10,8 +10,19 @@ Krikbuzz Live will be a real-time cricket match centre where fans can follow a m
 
 ## Planned stack
 
-We plan to use React for the interface, Node.js and Express for the server, and MongoDB for match data.
+The server uses Node.js and Express. React and MongoDB are planned for the interface and match data.
 
 ## Development status
 
-Phase 1 is focused on the project foundation. Only the repository structure is in place so far. Setup instructions will follow as development progresses.
+The backend has a basic status route. The client and cricket features are still pending.
+
+## Run the backend
+
+With Node.js 24 installed, run these commands from the project root.
+
+```sh
+npm --prefix server ci
+npm run server
+```
+
+Open [localhost:5000](http://localhost:5000/) to check the server. It restarts when you edit the code. To change the port, copy `server/.env.example` to `server/.env`, edit `PORT` and restart the server.

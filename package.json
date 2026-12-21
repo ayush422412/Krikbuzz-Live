@@ -1,0 +1,11 @@
+{
+  "name": "krikbuzz-live",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A real-time cricket match centre.",
+  "scripts": {
+    "client": "npm --prefix client run dev",
+    "server": "npm --prefix server run dev",
+    "start": "npm --prefix server start"
+  }
+}
