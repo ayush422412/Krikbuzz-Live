@@ -4,7 +4,7 @@ Our goal is to build a real-time cricket match centre for following scores and i
 
 **Current phase** — Phase 1 – Project Foundation
 
-**Current task** — Prompts 5 and 6 – RTK Query and Environment Configuration
+**Current task** — Prompts 7 and 8 – MongoDB and Redis Connections
 
 ## Completed tasks
 
@@ -22,6 +22,9 @@ Our goal is to build a real-time cricket match centre for following scores and i
 - Registered the shared RTK Query reducer and middleware. Verified the theme state, production build and API base URL with a mocked request.
 - Confirmed that the client example matches the server default of port 5000 and Git ignores local environment files.
 
+- Verified local MongoDB and Redis pings, connection reuse and HTTP 200 from the status route.
+- Confirmed startup stops when either service is unreachable or its URL is missing.
+
 ## Pending tasks
 
 - Update this file after each implementation prompt.
@@ -30,7 +33,7 @@ Our goal is to build a real-time cricket match centre for following scores and i
 
 Feature modules can add endpoints to `baseApi` with `injectEndpoints`. RTK Query will manage cached server data.
 
-Keep the React client and Node.js/Express server in one repository, with shared documentation in docs. MongoDB is the planned database.
+The server shares one Mongoose connection and one Redis client. Express waits for both before listening.
 
 `server.js` starts the HTTP server. `src/app.js` exports the Express app and registers middleware and routes. The existing status endpoint keeps its text response. Future API endpoints will return JSON.
 

@@ -10,7 +10,7 @@ Krikbuzz Live will be a real-time cricket match centre where fans can follow a m
 
 ## Technology stack
 
-The client uses React, Vite and Redux Toolkit. The server uses Node.js and Express. MongoDB is planned for match data.
+The client uses React, Vite and Redux Toolkit. The Node.js and Express server connects to MongoDB through Mongoose and to Redis through the official Redis client.
 
 ## Development status
 
@@ -29,6 +29,8 @@ npm run client
 
 ## Run the backend
 
+Copy `server/.env.example` to `server/.env`. Start MongoDB and Redis locally or set `MONGODB_URI` and `REDIS_URL` to your service URLs. Both connections must succeed before Express starts listening.
+
 With Node.js 24 installed, run these commands from the project root.
 
 ```sh
@@ -36,4 +38,4 @@ npm --prefix server ci
 npm run server
 ```
 
-Open [localhost:5000](http://localhost:5000/) to check the server. It restarts when you edit the code. To change the port, copy `server/.env.example` to `server/.env`, edit `PORT` and restart the server.
+Open [localhost:5000](http://localhost:5000/) to check the server. It restarts when you edit the code. To change the port, edit `PORT` in `server/.env` and restart the server.
