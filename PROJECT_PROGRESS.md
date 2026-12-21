@@ -4,7 +4,7 @@ Our goal is to build a real-time cricket match centre for following scores and i
 
 **Current phase** — Phase 1 – Project Foundation
 
-**Current task** — Prompt 3 – Organize Backend Using MVC Architecture
+**Current task** — Prompts 4 and 5 – React Frontend and Redux Toolkit
 
 ## Completed tasks
 
@@ -16,10 +16,11 @@ Our goal is to build a real-time cricket match centre for following scores and i
 - Set up Express with ES modules, JSON parsing, optional environment loading and nodemon.
 - Verified that the development server returns HTTP 200 at `GET /` and documented setup.
 - Moved the status route and controller into separate modules. Verified that direct startup and `npm run server` both preserve the original response.
+- Set up React with Vite and verified the production build.
+- Connected Redux Toolkit through React Redux. Tested the example theme switch in both directions at mobile and desktop widths with no browser errors.
 
 ## Pending tasks
 
-- Set up the client in a later prompt.
 - Update this file after each implementation prompt.
 
 ## Architecture decisions
@@ -30,4 +31,4 @@ Keep the React client and Node.js/Express server in one repository, with shared 
 
 ## Known issues
 
-None known. The client script will be usable once the client is set up.
+None known.

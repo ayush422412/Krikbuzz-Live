@@ -8,13 +8,22 @@ Krikbuzz Live will be a real-time cricket match centre where fans can follow a m
 - Follow the score, wickets and overs as they change.
 - View batting and bowling scorecards and ball-by-ball updates.
 
-## Planned stack
+## Technology stack
 
-The server uses Node.js and Express. React and MongoDB are planned for the interface and match data.
+The client uses React, Vite and Redux Toolkit. The server uses Node.js and Express. MongoDB is planned for match data.
 
 ## Development status
 
-The backend has a basic status route. The client and cricket features are still pending.
+The landing page and backend status route run independently. Cricket features are still pending.
+
+## Run the frontend
+
+With Node.js 24 installed, run these commands from the project root and open the local URL printed by Vite.
+
+```sh
+npm --prefix client ci
+npm run client
+```
 
 ## Run the backend
 
