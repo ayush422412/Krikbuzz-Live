@@ -1,8 +1,9 @@
 import { Router } from 'express';
-import { getStatus } from '../controllers/root.js';
+import { getHealth, getStatus } from '../controllers/root.js';
 
 const router = Router();
 
 router.get('/', getStatus);
+router.get('/api/health', getHealth);
 
 export default router;

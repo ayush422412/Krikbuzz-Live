@@ -1,42 +1,44 @@
 # Krikbuzz Live
 
-Our goal is to build a real-time cricket match centre for following scores and individual deliveries.
+**Phase 1 – Project Foundation completed**
 
-**Current phase** — Phase 1 – Project Foundation
+The project aims to provide a real-time cricket match centre. The foundation is ready for feature development.
 
-**Current task** — Prompts 7 and 8 – MongoDB and Redis Connections
+## Completed work
 
-## Completed tasks
+- Set up the repository, root scripts and separate client and server environment examples.
+- Built a React landing page with Vite, Redux Toolkit and a theme switch. The shared RTK Query API supports future endpoint injection.
+- Separated Express startup, routes and controllers. Added Helmet, an origin allowlist, Pino logging and JSON error handlers.
+- Connected MongoDB through Mongoose and Redis through the official client before HTTP startup.
+- Added local Docker Compose services with loopback ports, persistent volumes and health checks.
 
-- Checked the existing Git repository, branch and remote.
-- Created client, server and docs directories with empty .gitkeep files.
-- Wrote and reviewed the README.
-- Tested the ignore rules and confirmed that .env.example remains trackable.
-- Added root scripts for the server and future client.
-- Set up Express with ES modules, JSON parsing, optional environment loading and nodemon.
-- Verified that the development server returns HTTP 200 at `GET /` and documented setup.
-- Moved the status route and controller into separate modules. Verified that direct startup and `npm run server` both preserve the original response.
-- Set up React with Vite and verified the production build.
-- Connected Redux Toolkit through React Redux. Tested the example theme switch in both directions at mobile and desktop widths with no browser errors.
+## Project structure
 
-- Registered the shared RTK Query reducer and middleware. Verified the theme state, production build and API base URL with a mocked request.
-- Confirmed that the client example matches the server default of port 5000 and Git ignores local environment files.
+```text
+client/
+  public/
+  src/
+    app/ assets/ components/ features/ hooks/ layouts/
+    pages/ routes/ services/ store/ utils/
+    App.jsx main.jsx index.css
+server/
+  server.js
+  src/
+    app.js
+    config/ controllers/ middleware/ models/ routes/ services/ utils/
+docs/
+docker-compose.yml
+package.json
+```
 
-- Verified local MongoDB and Redis pings, connection reuse and HTTP 200 from the status route.
-- Confirmed startup stops when either service is unreachable or its URL is missing.
+## Verification
 
-## Pending tasks
+- The React production build, Redux theme update and mocked RTK Query request passed.
+- Compose validation passed. Both containers were healthy and responded to direct pings.
+- The root response was unchanged. GET /api/health returned HTTP 200 with exactly `{"status":"ok"}`. This checks the application process only.
+- Verified Helmet headers, allowed and disallowed origins, JSON 400 and 404 responses, and a simulated production 500. The test error's private marker was absent from the response and Pino output.
+- Local environment files are ignored. Both examples are tracked.
 
-- Update this file after each implementation prompt.
+## Local notes
 
-## Architecture decisions
-
-Feature modules can add endpoints to `baseApi` with `injectEndpoints`. RTK Query will manage cached server data.
-
-The server shares one Mongoose connection and one Redis client. Express waits for both before listening.
-
-`server.js` starts the HTTP server. `src/app.js` exports the Express app and registers middleware and routes. The existing status endpoint keeps its text response. Future API endpoints will return JSON.
-
-## Known issues
-
-None known.
+No outstanding Phase 1 failures. Another project uses the default ports on the verification machine. Ignored local files select MongoDB 27018, Redis 6380 and HTTP 5001. Vite can use 5173 or 5174. The committed examples keep the standard defaults.

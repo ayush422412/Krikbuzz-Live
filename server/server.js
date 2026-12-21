@@ -1,4 +1,5 @@
 import app from './src/app.js';
+import { logger } from './src/utils/logger.js';
 import { connectDatabase } from './src/config/database.js';
 import { connectRedis } from './src/config/redis.js';
 
@@ -9,12 +10,12 @@ try {
   await connectRedis();
 
   app.listen(port, () => {
-    console.log(`Krikbuzz Live backend listening on port ${port}`);
+    logger.info({ port }, 'Krikbuzz Live backend listening');
   }).on('error', (error) => {
-    console.error('HTTP startup failed:', error.code);
+    logger.fatal({ code: error.code }, 'HTTP startup failed');
     process.exit(1);
   });
 } catch (error) {
-  console.error('Backend startup failed:', error.message);
+  logger.fatal('Backend startup failed: %s', error.message);
   process.exit(1);
 }

@@ -8,11 +8,15 @@
     "dev": "nodemon --exec \"node --env-file-if-exists=.env\" server.js"
   },
   "dependencies": {
+    "cors": "^2.8.6",
     "express": "^5.3.0",
+    "helmet": "^9.0.0",
     "mongoose": "^9.13.6",
+    "pino": "^10.4.0",
     "redis": "^6.4.0"
   },
   "devDependencies": {
-    "nodemon": "3.1.11"
+    "nodemon": "3.1.11",
+    "pino-pretty": "^13.2.0"
   }
 }

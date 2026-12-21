@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { logger } from '../utils/logger.js';
 
 let connecting;
 
@@ -9,7 +10,7 @@ export async function connectDatabase() {
 
   connecting ??= mongoose.connect(uri, { serverSelectionTimeoutMS: 5000 })
     .then(() => {
-      console.log('MongoDB connected');
+      logger.info('MongoDB connected');
       return mongoose.connection;
     })
     .catch((error) => {
@@ -21,5 +22,5 @@ export async function connectDatabase() {
 }
 
 mongoose.connection.on('error', (error) => {
-  console.error('MongoDB error:', error.name);
+  logger.error({ type: error.name }, 'MongoDB error');
 });
