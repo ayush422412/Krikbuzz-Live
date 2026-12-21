@@ -1,9 +1,10 @@
+import type { AppDispatch, RootState } from './app/store';
 import { useDispatch, useSelector } from 'react-redux';
-import { toggleTheme } from './features/example/exampleSlice.js';
+import { toggleTheme } from './features/example/exampleSlice';
 
 export default function App() {
-  const darkMode = useSelector((state) => state.example.darkMode);
-  const dispatch = useDispatch();
+  const darkMode = useSelector((state: RootState) => state.example.darkMode);
+  const dispatch = useDispatch<AppDispatch>();
 
   return (
     <main className={darkMode ? 'dark' : ''}>

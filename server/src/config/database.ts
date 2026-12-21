@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
-import { logger } from '../utils/logger.js';
+import { logger } from '../utils/logger.ts';
 
-let connecting;
+let connecting: Promise<mongoose.Connection> | undefined;
 
 export async function connectDatabase() {
   const uri = process.env.MONGODB_URI;

@@ -1,9 +1,9 @@
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
-import { errorHandler } from './middleware/errorHandler.js';
-import { notFound } from './middleware/notFound.js';
-import rootRouter from './routes/root.js';
+import { errorHandler } from './middleware/errorHandler.ts';
+import { notFound } from './middleware/notFound.ts';
+import rootRouter from './routes/root.ts';
 
 const app = express();
 const defaultOrigins = process.env.NODE_ENV === 'production' ? '' : 'http://localhost:5173';

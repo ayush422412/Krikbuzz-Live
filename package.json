@@ -6,6 +6,8 @@
   "scripts": {
     "client": "npm --prefix client run dev",
     "server": "npm --prefix server run dev",
-    "start": "npm --prefix server start"
+    "start": "npm --prefix server start",
+    "typecheck": "npm --prefix client run typecheck && npm --prefix server run typecheck",
+    "build": "npm --prefix client run build && npm --prefix server run build"
   }
 }

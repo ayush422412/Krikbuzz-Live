@@ -4,6 +4,8 @@ Krikbuzz Live is a cricket match centre in development. Phase 1 includes a React
 
 ## Local setup
 
+Both the React frontend and the Express backend use strict TypeScript. Vite serves the client and Node.js 24 runs the server's TypeScript directly in watch mode during development.
+
 Use Node.js 24 and Docker Compose. On a fresh checkout, copy each folder's `.env.example` to `.env` in both `server` and `client`. Keep credentials out of the client.
 
 From the project root, install dependencies and start MongoDB and Redis.
@@ -16,6 +18,10 @@ npm run server
 ```
 
 Run `npm run client` in another terminal and open the URL printed by Vite. Check `GET /api/health` on the backend (default [localhost:5000](http://localhost:5000/api/health)). It returns `{"status":"ok"}` when Express is running.
+
+## Type checking and builds
+
+Run `npm run typecheck` from the root to check both apps. Run `npm run build` to produce `client/dist` and `server/dist`. Set `NODE_ENV=production` in the server environment and run `npm start` to launch the compiled backend. Serve the client build separately.
 
 ## Local ports
 

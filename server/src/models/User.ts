@@ -12,7 +12,7 @@ const userSchema = new mongoose.Schema({
     lowercase: true,
     trim: true,
     validate: {
-      validator: (value) => emailFormat.safeParse(value).success,
+      validator: (value: string) => emailFormat.safeParse(value).success,
       message: 'Enter a valid email address.',
     },
   },
