@@ -14,7 +14,14 @@ Both type checks and builds passed. Chrome verified the theme toggle and RTK Que
 - Verified imports, model validation and Zod signup and login rules. Signup requires at least eight password characters and rejects any supplied role.
 - Confirmed MongoDB rejected a duplicate email in a temporary collection, then removed the collection.
 
-Password hashing and authentication endpoints are still pending. Do not save signup passwords until hashing is in place.
+**Prompt 2 completed** – Password hashing and registration
+
+- Added `POST /api/auth/signup` in `app.ts`, `routes/auth.ts`, `controllers/authController.ts` and `services/authService.ts`. Registration hashes passwords with bcryptjs at cost 12 and creates only fans.
+- Updated `validators/authValidator.ts` to reject passwords over 72 bytes and `middleware/errorHandler.ts` to return 409 for duplicate emails.
+- Added `utils/jwt.ts`, updated the server package files and added `JWT_SECRET` to `server/.env.example`. Configure a private random secret of at least 32 bytes in `server/.env`. Tokens expire after one hour.
+- Backend type checks and compilation passed. Isolated MongoDB tests verified HTTP 201, the signed token and public user fields, stored hashes, HTTP 400 for invalid input and supplied roles, and HTTP 409 for duplicate and concurrent requests. The test collection was removed.
+
+Login, authentication middleware, authorization and frontend authentication are pending.
 
 ## Phase 1 – Project Foundation completed
 

@@ -1,8 +1,12 @@
 import type { ErrorRequestHandler } from 'express';
 import { STATUS_CODES } from 'node:http';
 import { logger } from '../utils/logger.ts';
+import { EmailConflictError } from '../services/authService.ts';
 
 export const errorHandler: ErrorRequestHandler = (error: unknown, req, res, next) => {
+  if (error instanceof EmailConflictError && !res.headersSent) {
+    return res.status(409).json({ error: error.message });
+  }
   const details = error && typeof error === 'object' ? error : {};
   const status = ('statusCode' in details ? details.statusCode : undefined)
     ?? ('status' in details ? details.status : undefined);

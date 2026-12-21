@@ -4,6 +4,7 @@ import helmet from 'helmet';
 import { errorHandler } from './middleware/errorHandler.ts';
 import { notFound } from './middleware/notFound.ts';
 import rootRouter from './routes/root.ts';
+import authRouter from './routes/auth.ts';
 
 const app = express();
 const defaultOrigins = process.env.NODE_ENV === 'production' ? '' : 'http://localhost:5173';
@@ -14,6 +15,7 @@ app.use(helmet());
 app.use(cors({ origin: origins }));
 app.use(express.json());
 app.use('/', rootRouter);
+app.use('/api/auth', authRouter);
 app.use(notFound);
 app.use(errorHandler);
 
