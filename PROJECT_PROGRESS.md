@@ -14,6 +14,14 @@
 - MongoDB enforces unique delivery sequences per match and one prediction per user, match, innings and over. New document saves reject sequences below an existing higher number. Concurrent sequence allocation and ordered writes remain future scoring work.
 - The backend type check and production build passed. Isolated MongoDB tests verified compiled imports, populated references, defaults, timestamps, totals, wickets, legality, 23 invalid documents, out-of-order inserts, both uniqueness constraints and all six compound indexes. The test database was removed.
 
+**Prompt 5 completed** – Match management APIs
+
+- Added the match repository, service, controller, Zod validators and router. New matches get a unique public ID, start as UPCOMING and use innings 1. Existing matches without public IDs remain accessible by MongoDB ID.
+- Public `GET /api/matches` supports status, page and limit (20 by default, maximum 100). The repository joins innings after pagination. `GET /api/matches/:id` accepts either ID and includes ordered innings and the current score when available. `POST /api/matches` requires an authenticated admin.
+- Internal `ensureDemoMatch` creates the reserved demo once without replacing existing data. Reads never seed a match. An unseeded database returns 404 for `/api/matches/demo`.
+- Backend type checks and production build passed. Five Node test cases ran against a disposable MongoDB database, covering model validation, authentication, role checks, match creation, lookups, filtering, pagination, scores, demo uniqueness and the exact health response. Run `npm --prefix server test` with local MongoDB or set `TEST_MONGODB_URI`.
+- This checkout had no Chat or Commentary models, prior test suite or seed script. Prompts 3 and 4 could not be verified here.
+
 ## TypeScript migration completed
 
 Both apps use strict TypeScript with separate compiler settings. Node.js 24 runs the backend source in development and compiled ES modules in production.

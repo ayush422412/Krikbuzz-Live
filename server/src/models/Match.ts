@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 
 const logoUrl = z.httpUrl();
@@ -17,6 +18,7 @@ const teamSchema = new mongoose.Schema({
 }, { _id: false });
 
 const matchSchema = new mongoose.Schema({
+  publicId: { type: String, default: () => randomUUID(), immutable: true, trim: true },
   title: { type: String, required: true, trim: true },
   format: { type: String, required: true, enum: ['T20', 'ODI', 'TEST'] },
   status: {
@@ -37,7 +39,10 @@ matchSchema.pre('validate', function () {
   }
 });
 
-matchSchema.index({ status: 1, startTime: 1 });
+// Older matches may only have a MongoDB ID.
+matchSchema.index({ publicId: 1 }, { unique: true, sparse: true });
+matchSchema.index({ status: 1, startTime: 1, _id: 1 });
+matchSchema.index({ startTime: 1, _id: 1 });
 
 export type MatchData = mongoose.InferSchemaType<typeof matchSchema>;
 export default mongoose.model('Match', matchSchema);

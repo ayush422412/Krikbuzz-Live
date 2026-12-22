@@ -1,0 +1,20 @@
+import { Router, type ErrorRequestHandler } from 'express';
+import { ZodError } from 'zod';
+import { createMatch, getMatch, listMatches } from '../controllers/matchController.ts';
+import { authenticate } from '../middleware/authenticate.ts';
+import { authorize } from '../middleware/authorize.ts';
+
+const router = Router();
+router.get('/', listMatches);
+router.get('/:id', getMatch);
+router.post('/', authenticate, authorize('admin'), createMatch);
+
+const validationError: ErrorRequestHandler = (error: unknown, _req, res, next) => {
+  if (error instanceof ZodError) {
+    return res.status(400).json({ error: error.issues[0].message });
+  }
+  next(error);
+};
+router.use(validationError);
+
+export default router;

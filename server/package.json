@@ -4,10 +4,11 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "test": "node --env-file-if-exists=.env --test tests/*.test.ts",
     "start": "node --env-file-if-exists=.env dist/server.js",
     "dev": "node --watch --env-file-if-exists=.env server.ts",
     "build": "tsc",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc -p tests/tsconfig.json"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
