@@ -2,6 +2,13 @@
 
 ## Phase 3 – Match data
 
+**Live scoreboard and simulation controls completed**
+
+- `GET /api/matches/:id/scoreboard` accepts either match identifier. A MongoDB snapshot supplies match details, current innings, teams, totals, extras, over progress, run rate, batters and up to six recent deliveries in sequence order. The bowler is the last recorded in this innings. Missing innings or player information returns null.
+- Redis entries expire after three seconds by default (`SCOREBOARD_CACHE_TTL_SECONDS`, 1–60). Each request checks the indexed MongoDB match revision. Committing a delivery changes the sequence in the key, so old entries expire without being reused. Cache failures fall back to MongoDB.
+- Admin-only `POST /api/matches/:id/simulate` schedules a durable job (202), acknowledges an existing job (200) or rejects completed matches (409). Workers claim due matches using the existing leases even after the demo ends. Requests queue work asynchronously. A busy worker may delay the next delivery.
+- Backend type checks, production build and all 32 tests passed, including Redis hits, misses, invalidation, disconnected fallback, live and final scores, access control, duplicate scheduling, worker recovery and existing match and ball history routes.
+
 **Continuous demo simulator completed**
 
 - Backend startup starts or resumes the permanent `demo` T20 match. `server/src/simulator/` separates lifecycle, MongoDB coordination, generation, innings transitions and transactional delivery processing. A completed demo stays completed.

@@ -1,5 +1,17 @@
 import * as repository from '../repositories/matchRepository.ts';
-import { createMatchSchema, listMatchesSchema } from '../validators/matchValidator.ts';
+import { createMatchSchema, listMatchesSchema, matchIdentifier } from '../validators/matchValidator.ts';
+import { scheduleMatch } from '../simulator/coordination.ts';
+import { logger } from '../utils/logger.ts';
+
+export async function simulateMatch(id: string) {
+  const match = await repository.matchVersion(matchIdentifier.parse(id));
+  if (!match) return null;
+  if (match.status === 'COMPLETED') return { state: 'completed' };
+  const created = await scheduleMatch(match._id);
+  const state = created ? 'scheduled' : 'already_scheduled';
+  logger.info({ matchId: match._id, state }, 'Admin requested match simulation');
+  return { matchId: match._id, state };
+}
 
 export async function createMatch(input: unknown) {
   const match = await repository.createMatch(createMatchSchema.parse(input));

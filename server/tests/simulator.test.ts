@@ -95,8 +95,14 @@ test('two workers share one demo, release on stop and resume after reconnect', a
   await Match.updateOne({ publicId: 'demo' }, { status: 'COMPLETED' });
   const completed = startSimulator();
   try {
-    await completed.done;
-    assert.equal(await Delivery.countDocuments(), 4);
+    const extra = await Match.create({
+      title: 'Another match', format: 'T20', venue: 'Ground', startTime: new Date(),
+      teamA: { name: 'Alpha', code: 'AL' }, teamB: { name: 'Beta', code: 'BT' },
+    });
+    await scheduleMatch(extra._id);
+    await waitForBalls(5);
+    assert.equal(await Delivery.countDocuments({ matchId: extra._id }), 1);
+    assert.equal(await Delivery.countDocuments({ matchId: innings.matchId }), 4);
     assert.equal(await Match.countDocuments({ publicId: 'demo' }), 1);
   } finally {
     await completed.stop();

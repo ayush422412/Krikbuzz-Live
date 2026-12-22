@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+export const matchIdentifier = z.string().max(128).regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/, 'Invalid match ID.');
+
 const text = z.string().trim().min(1).max(200);
 const team = z.strictObject({
   name: text,

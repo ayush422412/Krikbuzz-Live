@@ -9,6 +9,9 @@ import Innings from '../src/models/Innings.ts';
 import Match from '../src/models/Match.ts';
 import { persistDelivery } from '../src/services/deliveryService.ts';
 import { connectTestDatabase } from './database.ts';
+import { connectRedis, redisClient } from '../src/config/redis.ts';
+import { matchVersion } from '../src/repositories/matchRepository.ts';
+import { scoreboardKey } from '../src/services/scoreboardCache.ts';
 
 const dbName = 'deliveries_test_' + randomUUID();
 let server: ReturnType<typeof app.listen>;
@@ -25,6 +28,7 @@ before(async () => {
 });
 
 after(async () => {
+  if (redisClient?.isOpen) redisClient.destroy();
   server?.close();
   if (mongoose.connection.name === dbName) await mongoose.connection.dropDatabase();
   await mongoose.disconnect();
@@ -50,6 +54,58 @@ async function get(path: string, status = 200) {
   assert.equal(response.status, status, path);
   return response.json();
 }
+
+test('MongoDB scoreboard without Redis covers live and completed innings', async () => {
+  const { match, ball, innings } = await fixture();
+  await get('bad%20id/scoreboard', 400);
+  await get('unknown/scoreboard', 404);
+  await persistDelivery({ ...ball, extras: { wides: 1 } }, 'wide');
+  await persistDelivery({ ...ball, batRuns: 1 }, 'single');
+  const board = await get(match.publicId + '/scoreboard');
+  assert.equal(board.match.status, 'LIVE');
+  const score = board.innings;
+  assert.equal(score.totalRuns, 2);
+  assert.equal(score.totalWickets, 0);
+  assert.equal(score.extras.wides, 1);
+  assert.equal(score.overs, '0.1');
+  assert.equal(score.ballsRemaining, 119);
+  assert.equal(score.currentRunRate, 12);
+  assert.deepEqual([score.striker, score.nonStriker, score.bowler], ['B', 'A', 'C']);
+  assert.deepEqual([score.battingTeam.code, score.bowlingTeam.code], ['AL', 'BT']);
+  assert.deepEqual(board.recentDeliveries.map((d: { seq: number }) => d.seq), [1, 2]);
+  assert(!('eventId' in board.recentDeliveries[0]));
+  await Innings.updateOne({ _id: innings._id }, { status: 'COMPLETED' });
+  await Match.updateOne({ _id: match._id }, { status: 'COMPLETED' });
+  const final = await get(match.id + '/scoreboard');
+  assert.equal(final.match.status, 'COMPLETED');
+  assert.equal(final.innings.status, 'COMPLETED');
+});
+
+test('Redis hit skips aggregation and committed deliveries invalidate the previous key',
+  { skip: !process.env.REDIS_URL }, async t => {
+    const client = await Promise.race([
+      connectRedis(), new Promise<never>((_, reject) => {
+        setTimeout(() => reject(new Error('Redis unavailable')), 4000).unref();
+      }),
+    ]);
+    const { match, ball } = await fixture();
+    const path = match.id + '/scoreboard';
+    const version = await matchVersion(match.id);
+    assert(version);
+    const key = scoreboardKey(version);
+    assert.equal(await client.get(key), null);
+    const first = await get(path);
+    assert((await client.ttl(key)) > 0);
+    const aggregate = t.mock.method(Match, 'aggregate');
+    assert.deepEqual(await get(match.publicId + '/scoreboard'), first);
+    assert.equal(aggregate.mock.callCount(), 0);
+    await persistDelivery({ ...ball, batRuns: 4 }, 'boundary');
+    assert.equal((await get(path)).innings.totalRuns, 4);
+    assert.equal(aggregate.mock.callCount(), 1);
+    client.destroy();
+    await persistDelivery({ ...ball, batRuns: 2 }, 'double');
+    assert.equal((await get(path)).innings.totalRuns, 6);
+  });
 
 test('empty history, bad cursors, malformed IDs and missing matches', async () => {
   const { match } = await fixture();

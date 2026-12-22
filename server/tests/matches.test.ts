@@ -72,6 +72,25 @@ test('existing root, health and authentication routes', async () => {
   await request('/api/auth/admin-test', 200, admin);
 });
 
+test('simulation requires admin and schedules one durable job across both identifiers', async () => {
+  const match = await Match.create(fixture);
+  const path = '/api/matches/' + match.publicId + '/simulate';
+  await request(path, 401, undefined, {});
+  await request(path, 403, fan, {});
+  await request('/api/matches/bad%20id/simulate', 400, admin, {});
+  await request('/api/matches/unknown/simulate', 404, admin, {});
+  assert.equal((await request(path, 202, admin, {})).state, 'scheduled');
+  const again = await request('/api/matches/' + match.id + '/simulate', 200, admin, {});
+  assert.equal(again.state, 'already_scheduled');
+  const jobs = mongoose.connection.db!.collection('match_simulations');
+  assert.equal(await jobs.countDocuments({ _id: match._id }), 1);
+  await jobs.deleteOne({ _id: match._id });
+  await Match.updateOne({ _id: match._id }, { status: 'COMPLETED' });
+  await request(path, 409, admin, {});
+  assert.equal(await jobs.countDocuments({ _id: match._id }), 0);
+  await match.deleteOne();
+});
+
 test('model validation and match indexes', async () => {
   const match = new Match(fixture);
   await match.validate();

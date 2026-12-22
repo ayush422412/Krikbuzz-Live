@@ -1,12 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
-import type { Types } from 'mongoose';
 import Delivery from '../models/Delivery.ts';
 import Innings from '../models/Innings.ts';
 import Match from '../models/Match.ts';
 import { ensureDemoMatch } from '../services/matchService.ts';
 import { logger } from '../utils/logger.ts';
-import { claimDueMatch, deliveryIntervalMs, releaseOwnership, scheduleMatch } from './coordination.ts';
+import { claimDueMatch, deferTick, releaseOwnership, scheduleMatch } from './coordination.ts';
 import { runTick } from './tick.ts';
 
 async function prepareDemo() {
@@ -17,9 +16,7 @@ async function prepareDemo() {
     teamB: { name: 'Delhi Falcons', code: 'DEL' },
     format: 'T20', venue: 'Mumbai', startTime: new Date().toISOString(),
   });
-  if (demo.status === 'COMPLETED') return null;
-  await scheduleMatch(demo._id);
-  return demo._id;
+  if (demo.status !== 'COMPLETED') await scheduleMatch(demo._id);
 }
 
 export function startSimulator() {
@@ -28,33 +25,35 @@ export function startSimulator() {
   const { signal } = controller;
 
   async function loop() {
-    let matchId: Types.ObjectId | null = null;
+    let prepared = false;
     let retryMs = 250;
-    let ownsLease = false;
     while (!signal.aborted) {
       let waitMs = 200;
       try {
-        matchId ??= await prepareDemo();
-        if (!matchId || signal.aborted) break;
-        const lease = await claimDueMatch(matchId, owner);
+        if (!prepared) {
+          await prepareDemo();
+          prepared = true;
+        }
+        if (signal.aborted) break;
+        const lease = await claimDueMatch(undefined, owner);
         if (signal.aborted) break;
         if (lease) {
-          if (!ownsLease) logger.info('Demo simulator acquired ownership');
-          ownsLease = true;
-          if (await runTick(lease) === 'completed') {
-            logger.info('Demo match completed');
-            break;
+          try {
+            if (await runTick(lease) === 'completed') {
+              logger.info({ matchId: lease._id }, 'Match simulation finished');
+            }
+          } catch (error) {
+            // Keep a bad match from monopolizing the worker.
+            await deferTick(lease);
+            logger.warn({ matchId: lease._id, type: error instanceof Error ? error.name : 'Unknown' },
+              'Simulation tick deferred');
           }
-          waitMs = deliveryIntervalMs;
-        } else {
-          ownsLease = false;
-          if (!(await Match.exists({ _id: matchId, status: { $ne: 'COMPLETED' } }))) break;
+          waitMs = 0;
         }
         retryMs = 250;
       } catch (error) {
         logger.warn({ type: error instanceof Error ? error.name : 'Unknown', retryMs },
-          'Demo simulator will retry from committed state');
-        ownsLease = false;
+          'Simulator will retry from committed state');
         waitMs = retryMs;
         retryMs = Math.min(5000, retryMs * 2);
       }

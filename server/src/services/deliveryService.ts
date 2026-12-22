@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { ClientSession } from 'mongoose';
 import { z } from 'zod';
+import { matchIdentifier } from '../validators/matchValidator.ts';
 import * as repository from '../repositories/deliveryRepository.ts';
 import { resolveMatchId } from '../repositories/matchRepository.ts';
 import { applyValidatedDelivery } from '../scoring/innings.ts';
@@ -63,7 +64,7 @@ const historyQuery = z.strictObject({
 
 export async function getBallHistory(id: string, query: unknown) {
   const { since } = historyQuery.parse(query);
-  const identifier = z.string().max(128).regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/, 'Invalid match ID.').parse(id);
+  const identifier = matchIdentifier.parse(id);
   const match = await resolveMatchId(identifier);
   if (!match) return null;
   return { balls: await repository.history(match._id, since) };

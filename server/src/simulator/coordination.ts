@@ -28,10 +28,10 @@ export async function scheduleMatch(matchId: Types.ObjectId) {
   return result.upsertedCount === 1;
 }
 
-export async function claimDueMatch(matchId: Types.ObjectId, owner: string) {
+export async function claimDueMatch(matchId: Types.ObjectId | undefined, owner: string) {
   // Use the database clock so hosts with different clocks cannot steal a lease.
   return jobs().findOneAndUpdate({
-    _id: matchId,
+    ...(matchId && { _id: matchId }),
     $expr: { $lte: ['$dueAt', '$$NOW'] },
     $or: [{ owner }, { $expr: { $lte: ['$leaseUntil', '$$NOW'] } }],
   }, [{
@@ -39,7 +39,7 @@ export async function claimDueMatch(matchId: Types.ObjectId, owner: string) {
       owner, leaseUntil: { $add: ['$$NOW', leaseMs] },
       generation: { $add: ['$generation', 1] },
     },
-  }], { returnDocument: 'after', writeConcern: { w: 'majority' } });
+  }], { sort: { dueAt: 1 }, returnDocument: 'after', writeConcern: { w: 'majority' } });
 }
 
 export type Lease = NonNullable<Awaited<ReturnType<typeof claimDueMatch>>>;
@@ -69,6 +69,10 @@ export async function finishTick(job: Lease, session: ClientSession, completed: 
     if (result.matchedCount === 1) return;
   }
   throw new Error('Simulation lease lost.');
+}
+
+export async function deferTick(job: Lease) {
+  await jobs().updateOne(fence(job), [{ $set: { dueAt: { $add: ['$$NOW', 1500] } } }]);
 }
 
 export async function releaseOwnership(owner: string) {

@@ -23,7 +23,7 @@ export function currentRunRate(totalRuns: number, legalBalls: number) {
   return legalBalls === 0 ? 0 : (totalRuns * ballsPerOver) / legalBalls;
 }
 
-export function overProgress({ legalBalls, format, maxOvers }: InningsState) {
+export function overProgress({ legalBalls, format, maxOvers }: Pick<InningsState, 'legalBalls' | 'format' | 'maxOvers'>) {
   const limit = maxOvers ?? (format === 'T20' ? 20 : format === 'ODI' ? 50 : undefined);
   const { over, ballInOver } = nextBall(legalBalls);
   return {

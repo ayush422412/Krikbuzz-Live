@@ -1,5 +1,6 @@
 import { Types, type PipelineStage } from 'mongoose';
 import Match, { type MatchData } from '../models/Match.ts';
+import Delivery, { type DeliveryData } from '../models/Delivery.ts';
 import Innings, { type InningsData } from '../models/Innings.ts';
 import type { MatchInput, MatchList } from '../validators/matchValidator.ts';
 
@@ -34,6 +35,41 @@ function matchFilter(id: string) {
 
 export function resolveMatchId(id: string) {
   return Match.exists(matchFilter(id));
+}
+
+export function matchVersion(id: string) {
+  return Match.findOne(matchFilter(id)).select('status currentInnings updatedAt +lastDeliverySeq').lean();
+}
+
+type Snapshot = MatchData & {
+  _id: Types.ObjectId;
+  innings?: InningsData & { _id: Types.ObjectId };
+  recentDeliveries: DeliveryData[];
+};
+
+export async function scoreboardSnapshot(_id: Types.ObjectId) {
+  const [snapshot] = await Match.aggregate<Snapshot>([
+    { $match: { _id } },
+    { $lookup: {
+      from: Innings.collection.name, localField: '_id', foreignField: 'matchId',
+      let: { number: '$currentInnings' },
+      pipeline: [{ $match: { $expr: { $eq: ['$inningsNumber', '$$number'] } } }],
+      as: 'innings',
+    } },
+    { $set: { innings: { $first: '$innings' } } },
+    { $lookup: {
+      from: Delivery.collection.name, localField: '_id', foreignField: 'matchId',
+      let: { current: '$innings._id' },
+      pipeline: [
+        { $match: { $expr: { $eq: ['$inningsId', '$$current'] } } },
+        { $sort: { seq: -1 } }, { $limit: 6 },
+        { $unset: ['eventId', 'eventHash', '__v'] },
+      ],
+      as: 'recentDeliveries',
+    } },
+    { $unset: ['__v', 'innings.__v'] },
+  ]).readConcern('snapshot');
+  return snapshot;
 }
 
 export async function findMatch(id: string) {
