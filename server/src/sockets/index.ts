@@ -1,0 +1,29 @@
+import type { Server as HttpServer } from 'node:http';
+import { Server, type Socket } from 'socket.io';
+import { origins } from '../config/origins.ts';
+import { logger } from '../utils/logger.ts';
+
+// No application events are defined yet.
+type ClientEvents = Record<never, never>;
+type ServerEvents = Record<never, never>;
+export type LiveServer = Server<ClientEvents, ServerEvents>;
+export type LiveSocket = Socket<ClientEvents, ServerEvents>;
+
+function handleConnection(socket: LiveSocket) {
+  const log = logger.child({ socketId: socket.id });
+  log.info('Socket connected');
+  socket.once('disconnect', reason => log.info({ reason }, 'Socket disconnected'));
+}
+
+export function attachSocketServer(server: HttpServer): LiveServer {
+  const io: LiveServer = new Server(server, {
+    path: '/ws',
+    serveClient: false,
+    cors: { origin: origins },
+    allowRequest({ headers }, accept) {
+      accept(null, !headers.origin || origins.includes(headers.origin));
+    },
+  });
+  io.on('connection', handleConnection);
+  return io;
+}

@@ -1,5 +1,14 @@
 # Krikbuzz Live
 
+## Phase 5 – Real-time communication
+
+**Socket.IO server foundation completed**
+
+- `server/server.ts` attaches Socket.IO at `/ws` on the existing Express listener. Shutdown closes active sockets and the shared HTTP listener while stopping the simulator.
+- `server/src/sockets/index.ts` defines typed sockets and logs connections and disconnections. `server/src/app.ts` and Socket.IO share the origin list in `server/src/config/origins.ts`. Updated `server/package.json` and `server/package-lock.json` for Socket.IO.
+- `server/tests/sockets.test.ts` verifies the WebSocket handshake, HTTP health on the same port, client disconnect, shutdown, custom path and origin rejection. Type checking and the production build passed. All 35 backend tests passed after starting local MongoDB and Redis.
+- No known foundation failures. Connections are unauthenticated and expose no application events. Rooms, broadcasting, Redis Pub/Sub, replay and custom reconnect handling remain pending.
+
 ## Phase 3 – Match data
 
 **Live scoreboard and simulation controls completed**

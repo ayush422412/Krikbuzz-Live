@@ -1,5 +1,6 @@
 import express from 'express';
 import cors from 'cors';
+import { origins } from './config/origins.ts';
 import helmet from 'helmet';
 import { errorHandler } from './middleware/errorHandler.ts';
 import { notFound } from './middleware/notFound.ts';
@@ -8,9 +9,6 @@ import authRouter from './routes/auth.ts';
 import matchesRouter from './routes/matches.ts';
 
 const app = express();
-const defaultOrigins = process.env.NODE_ENV === 'production' ? '' : 'http://localhost:5173';
-const origins = (process.env.CORS_ORIGINS ?? defaultOrigins)
-  .split(',').map((origin) => origin.trim()).filter(Boolean);
 
 app.use(helmet());
 app.use(cors({ origin: origins }));

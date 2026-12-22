@@ -1,4 +1,5 @@
 import app from './src/app.ts';
+import { attachSocketServer } from './src/sockets/index.ts';
 import { logger } from './src/utils/logger.ts';
 import { connectDatabase } from './src/config/database.ts';
 import { connectRedis, redisClient } from './src/config/redis.ts';
@@ -24,13 +25,14 @@ try {
   void connectRedis().catch(() => logger.warn('Redis unavailable'));
 
   const server = app.listen(port);
+  const io = attachSocketServer(server);
   await once(server, 'listening');
   logger.info({ port }, 'Krikbuzz Live backend listening');
   const simulator = startSimulator();
 
   async function shutdown() {
-    const closed = new Promise<void>(resolve => server.close(() => resolve()));
-    await Promise.all([closed, simulator.stop()]);
+    // Socket.IO closes its clients and the shared HTTP listener.
+    await Promise.all([io.close(), simulator.stop()]);
     if (redisClient?.isOpen) redisClient.destroy();
     await mongoose.disconnect();
     logger.info('Backend stopped');
