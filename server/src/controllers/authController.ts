@@ -6,6 +6,10 @@ export function me(req: Request, res: Response) {
   res.set('Cache-Control', 'no-store').json(req.user);
 }
 
+export function adminTest(_req: Request, res: Response) {
+  res.set('Cache-Control', 'no-store').json({ message: 'Admin access granted.' });
+}
+
 export async function login(req: Request, res: Response) {
   const result = loginSchema.safeParse(req.body);
   if (!result.success) {

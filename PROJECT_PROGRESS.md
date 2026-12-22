@@ -34,7 +34,13 @@ Both type checks and builds passed. Chrome verified the theme toggle and RTK Que
 - Updated `services/authService.ts`, `controllers/authController.ts` and `routes/auth.ts`. Protected `GET /api/auth/me` returns only id, name, email and role. Signup and login remain public.
 - Both TypeScript checks and the backend build passed. Isolated API tests verified public signup and login, current profile data, ignored identity overrides, and 401 responses for missing, malformed, incorrectly signed or expired tokens, invalid claims and deleted users.
 
-Role authorization and frontend authentication are pending.
+**Prompt 5 completed** – Fan and admin authorization
+
+- Added `middleware/authorize.ts` to check one or more allowed roles against the current MongoDB user loaded by authentication. Updated `routes/auth.ts` and `controllers/authController.ts` for admin-only `GET /api/auth/admin-test` and shared access to `GET /api/auth/me`.
+- Verified that public signup rejects a role field and creates fans only. Admin provisioning remains a trusted server-side operation with no public endpoint.
+- Both TypeScript checks and the backend build passed. Isolated API tests confirmed 401 without valid authentication, 403 for fans on the admin route, 200 for admins, and 200 for both roles on the profile route. Existing tokens reflected database promotions and demotions immediately on the next request.
+
+Frontend authentication is pending.
 
 ## Phase 1 – Project Foundation completed
 
