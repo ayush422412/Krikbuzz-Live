@@ -21,7 +21,14 @@ Both type checks and builds passed. Chrome verified the theme toggle and RTK Que
 - Added `utils/jwt.ts`, updated the server package files and added `JWT_SECRET` to `server/.env.example`. Configure a private random secret of at least 32 bytes in `server/.env`. Tokens expire after one hour.
 - Backend type checks and compilation passed. Isolated MongoDB tests verified HTTP 201, the signed token and public user fields, stored hashes, HTTP 400 for invalid input and supplied roles, and HTTP 409 for duplicate and concurrent requests. The test collection was removed.
 
-Login, authentication middleware, authorization and frontend authentication are pending.
+**Prompt 3 completed** – Login API and JWT authentication
+
+- Added `POST /api/auth/login` in `routes/auth.ts`, `controllers/authController.ts` and `services/authService.ts`. Signup and login share email normalization and the bcrypt input limit in `validators/authValidator.ts`. Both return only a token and public user fields.
+- Updated `middleware/errorHandler.ts` to return the same 401 response for an unknown email or wrong password. Both paths perform a bcrypt comparison.
+- Updated `utils/jwt.ts` and `server/.env.example`. Tokens carry the user ID in `sub`, the stored role, issue time and expiry. `JWT_EXPIRES_IN` defaults to `1h` and accepts positive durations such as `15m`.
+- Both TypeScript checks and the backend build passed. Isolated MongoDB tests verified signup, login, normalized email, identical 401 responses, invalid input (400), public fields, JWT signatures, fan and admin claims, and a 15-minute expiry override.
+
+Authentication middleware, authorization and frontend authentication are pending.
 
 ## Phase 1 – Project Foundation completed
 
