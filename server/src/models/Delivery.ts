@@ -5,6 +5,10 @@ import { dismissals } from '../scoring/types.ts';
 import { deliveryTotal, isLegalDelivery } from '../scoring/calculations.ts';
 
 export interface DeliveryData {
+  eventId?: string;
+  eventHash?: string;
+  newBatter?: string;
+  crossedOnRunOut?: boolean;
   matchId: Types.ObjectId;
   inningsId: Types.ObjectId;
   seq: number;
@@ -26,6 +30,10 @@ export interface DeliveryData {
 const positive = { type: Number, required: true, min: 1, validate: Number.isSafeInteger } as const;
 const player = { type: String, required: true, trim: true } as const;
 const deliverySchema = new Schema<DeliveryData>({
+  eventId: { type: String, immutable: true, select: false },
+  eventHash: { type: String, immutable: true, select: false },
+  newBatter: { type: String, trim: true },
+  crossedOnRunOut: Boolean,
   matchId: { type: Schema.Types.ObjectId, ref: Match.modelName, required: true, immutable: true },
   inningsId: { type: Schema.Types.ObjectId, ref: Innings.modelName, required: true, immutable: true },
   seq: { ...positive, immutable: true },
@@ -66,15 +74,18 @@ deliverySchema.pre('validate', function () {
 });
 
 // Reject late inserts below the current high-water mark. The unique index
-// handles equal numbers. Future concurrent writers must serialize allocation.
+// handles equal numbers. Service writes already hold the match counter lock.
 deliverySchema.pre('save', async function () {
-  if (!this.isNew) return;
+  if (!this.isNew || (this.$locals.sequenceAllocated && this.$session()?.inTransaction())) return;
   const later = await Delivery.exists({ matchId: this.matchId, seq: { $gt: this.seq } })
     .session(this.$session());
   if (later) throw new Error('Delivery sequence must increase within the match.');
 });
 
 deliverySchema.index({ matchId: 1, seq: 1 }, { unique: true });
+deliverySchema.index({ matchId: 1, eventId: 1 }, {
+  unique: true, partialFilterExpression: { eventId: { $type: 'string' } },
+});
 deliverySchema.index({ matchId: 1, inningsId: 1, seq: 1 });
 deliverySchema.index({ inningsId: 1, over: 1 });
 

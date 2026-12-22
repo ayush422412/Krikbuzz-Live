@@ -2,12 +2,26 @@ name: krikbuzz-live
 services:
   mongo:
     image: mongo:7
+    command: ["mongod", "--replSet", "krikbuzz", "--bind_ip_all"]
     ports:
       - "127.0.0.1:${MONGO_HOST_PORT:-27017}:27017"
     volumes:
       - mongo-data:/data/db
     healthcheck:
-      test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.adminCommand('ping').ok ? 0 : 1)"]
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --eval
+        - |
+          try {
+            rs.status();
+          } catch (error) {
+            if (error.code !== 94) throw error;
+            rs.initiate({ _id: 'krikbuzz', members: [{ _id: 0, host: 'localhost:27017' }] });
+          }
+          quit(db.hello().isWritablePrimary ? 0 : 1);
+      start_period: 20s
       interval: 10s
       timeout: 5s
       retries: 6

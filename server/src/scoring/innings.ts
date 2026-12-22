@@ -2,7 +2,7 @@ import { creditsBowler, deliveryTotal, isLegalDelivery } from './calculations.ts
 import { currentRunRate, nextBall, overProgress } from './overs.ts';
 import { nextBatters } from './strike.ts';
 import type { InningsState } from './types.ts';
-import { deliveryInputSchema, inningsStateSchema, type DeliveryInput } from './validation.ts';
+import { deliveryInputSchema, inningsStateSchema, type DeliveryInput, type ValidatedDelivery } from './validation.ts';
 
 function isComplete(state: InningsState) {
   return state.status === 'COMPLETED' || state.totalWickets === 10 ||
@@ -11,8 +11,11 @@ function isComplete(state: InningsState) {
 }
 
 export function applyDelivery(state: InningsState, input: DeliveryInput) {
+  return applyValidatedDelivery(state, deliveryInputSchema.parse(input));
+}
+
+export function applyValidatedDelivery(state: InningsState, ball: ValidatedDelivery) {
   const before = inningsStateSchema.parse(state);
-  const ball = deliveryInputSchema.parse(input);
   if (before.matchId !== ball.matchId || before.inningsId !== ball.inningsId) {
     throw new RangeError('Delivery does not belong to this innings.');
   }

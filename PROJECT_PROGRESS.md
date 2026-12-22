@@ -2,6 +2,13 @@
 
 ## Phase 3 – Match data
 
+**Delivery persistence and ball history completed**
+
+- The delivery service validates input, scores against the current innings and saves the ball, totals, batter positions and dismissed batters together. Call `persistDelivery(input, eventId)` with a stable match-scoped event ID. A retry returns the original receipt. Reusing the ID with different input fails.
+- The repository increments a persistent Match counter with MongoDB `$inc` inside the same transaction. First use checks the highest existing sequence. Unique match/sequence and match/event indexes prevent duplicates. Writes require a transaction-capable deployment. Local Compose uses a single-node replica set with the existing volume.
+- Public `GET /api/matches/:id/balls?since=0` accepts MongoDB and public IDs. It returns `{ "balls": [...] }` in ascending sequence order, strictly after the supplied non-negative integer. Omitting it returns all history. Invalid input returns 400 and unknown matches return 404.
+- Backend type checks, production build and all 26 tests passed. Isolated MongoDB tests covered concurrency, duplicate retries, failure rollback, scoring consistency, both identifiers and a 521-ball replay. Three independent compiled service processes returned sequences 1, 1 (retry) and 2.
+
 **Prompt 1 completed** – Match and innings models
 
 - Added `server/src/models/Match.ts` with team details, format, status, venue, schedule, current innings and a compound status/start-time index.

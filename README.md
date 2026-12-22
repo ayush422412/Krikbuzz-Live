@@ -27,6 +27,8 @@ Run `npm run typecheck` from the root to check both apps. Run `npm run build` to
 
 Compose uses MongoDB on 27017 and Redis on 6379. To avoid conflicts, set `MONGO_HOST_PORT` and `REDIS_HOST_PORT` in a root `.env` and match those ports in `server/.env` using `MONGODB_URI` and `REDIS_URL`.
 
+Delivery writes require MongoDB transactions. Compose initializes a single-node replica set for development. Keep `?directConnection=true` on the local MongoDB URL, especially when using a custom host port. For an existing checkout, update the URL and run `docker compose up -d --wait mongo` before restarting the backend.
+
 Keep the backend `PORT` in sync with `VITE_API_BASE_URL` in `client/.env`. Set `CORS_ORIGINS` in `server/.env` to the allowed frontend origins, separated by commas. Vite defaults to http://localhost:5173.
 
 Run `docker compose stop` to stop the databases and keep their volumes.

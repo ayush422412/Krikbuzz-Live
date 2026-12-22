@@ -18,6 +18,7 @@ const teamSchema = new mongoose.Schema({
 }, { _id: false });
 
 const matchSchema = new mongoose.Schema({
+  lastDeliverySeq: { type: Number, select: false, min: 0, validate: Number.isSafeInteger },
   publicId: { type: String, default: () => randomUUID(), immutable: true, trim: true },
   title: { type: String, required: true, trim: true },
   format: { type: String, required: true, enum: ['T20', 'ODI', 'TEST'] },

@@ -25,6 +25,16 @@ const inningsSchema = new mongoose.Schema({
   totalWickets: { ...count, max: 10 },
   legalBalls: count,
   extras: { type: extrasSchema, required: true, default: () => ({}) },
+  scoringState: {
+    type: new mongoose.Schema({
+      striker: String,
+      nonStriker: String,
+      dismissedBatters: [String],
+      target: Number,
+      maxOvers: Number,
+    }, { _id: false }),
+    select: false,
+  },
   status: {
     type: String, required: true, enum: ['UPCOMING', 'IN_PROGRESS', 'COMPLETED'], default: 'UPCOMING',
   },

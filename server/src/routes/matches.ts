@@ -1,11 +1,12 @@
 import { Router, type ErrorRequestHandler } from 'express';
 import { ZodError } from 'zod';
-import { createMatch, getMatch, listMatches } from '../controllers/matchController.ts';
+import { createMatch, getBalls, getMatch, listMatches } from '../controllers/matchController.ts';
 import { authenticate } from '../middleware/authenticate.ts';
 import { authorize } from '../middleware/authorize.ts';
 
 const router = Router();
 router.get('/', listMatches);
+router.get('/:id/balls', getBalls);
 router.get('/:id', getMatch);
 router.post('/', authenticate, authorize('admin'), createMatch);
 

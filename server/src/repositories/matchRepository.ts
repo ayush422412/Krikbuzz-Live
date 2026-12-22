@@ -11,7 +11,7 @@ const lookup: PipelineStage.Lookup = {
     from: Innings.collection.name,
     localField: '_id',
     foreignField: 'matchId',
-    pipeline: [{ $sort: { inningsNumber: 1 } }, { $unset: '__v' }],
+    pipeline: [{ $sort: { inningsNumber: 1 } }, { $unset: ['__v', 'scoringState'] }],
     as: 'innings',
   },
 };
@@ -28,10 +28,17 @@ export function ensureDemo(input: MatchInput) {
   ).lean();
 }
 
+function matchFilter(id: string) {
+  return Types.ObjectId.isValid(id) ? { _id: new Types.ObjectId(id) } : { publicId: id };
+}
+
+export function resolveMatchId(id: string) {
+  return Match.exists(matchFilter(id));
+}
+
 export async function findMatch(id: string) {
-  const filter = Types.ObjectId.isValid(id) ? { _id: new Types.ObjectId(id) } : { publicId: id };
   const [match] = await Match.aggregate<MatchWithInnings>([
-    { $match: filter }, { $limit: 1 }, lookup, { $unset: '__v' },
+    { $match: matchFilter(id) }, { $limit: 1 }, lookup, { $unset: ['__v', 'lastDeliverySeq'] },
   ]);
   return match ?? null;
 }
@@ -45,7 +52,7 @@ export async function listMatches({ status, page, limit }: MatchList) {
       { $skip: (page - 1) * limit },
       { $limit: limit },
       lookup,
-      { $unset: '__v' },
+      { $unset: ['__v', 'lastDeliverySeq'] },
     ]),
     Match.countDocuments(filter),
   ]);

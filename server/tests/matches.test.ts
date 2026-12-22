@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { after, before, test } from 'node:test';
 import mongoose from 'mongoose';
+import { connectTestDatabase } from './database.ts';
 import app from '../src/app.ts';
 import Delivery from '../src/models/Delivery.ts';
 import Innings from '../src/models/Innings.ts';
@@ -39,11 +40,7 @@ async function request(path: string, status: number, token?: string, body?: unkn
 before(async () => {
   process.env.JWT_SECRET = randomUUID();
   process.env.JWT_EXPIRES_IN = '1h';
-  const localUri = process.env.MONGODB_URI?.match(/^mongodb:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?(?=\/|$)/)?.[0];
-  await mongoose.connect(process.env.TEST_MONGODB_URI || localUri || 'mongodb://127.0.0.1:27017', {
-    dbName, serverSelectionTimeoutMS: 5000,
-  });
-  assert.equal(mongoose.connection.name, dbName);
+  await connectTestDatabase(dbName);
   await Promise.all([Match.init(), Innings.init(), User.init()]);
   server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
