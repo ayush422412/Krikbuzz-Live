@@ -1,0 +1,52 @@
+@layer legacy, theme, base, components, utilities;
+@import './index.css' layer(legacy);
+@import 'tailwindcss';
+
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+@layer base {
+  body { font-family: system-ui, sans-serif; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 3px solid #0ea5e9; outline-offset: 3px; }
+  .shell :is(span, button) { color: inherit; }
+  .shell button { background: transparent; }
+  .shell main { display: block; min-height: auto; text-align: left; background: transparent; color: inherit; }
+  .shell h1 { font-size: inherit; }
+  .shell { overflow-wrap: anywhere; }
+}
+
+@layer components {
+  .page-width { @apply mx-auto w-full max-w-6xl px-4 sm:px-7 lg:px-10; }
+  .panel { @apply rounded-2xl border border-slate-200 bg-white p-5 sm:p-7 dark:border-slate-700 dark:bg-slate-900; }
+  .ball {
+    @apply inline-block size-7 rounded-full;
+    background: linear-gradient(55deg, #e43548 44%, white 44% 47%, #e43548 47% 53%, white 53% 56%, #e43548 56%);
+  }
+  .hero {
+    background: url('./assets/cricket.svg') right center / auto 100% no-repeat, linear-gradient(120deg, #07564b 40%, #0c8064);
+  }
+  @media (width < 64rem) {
+    .hero { background-size: 50% auto, cover; background-position: right bottom; }
+  }
+  @media (width < 40rem) {
+    .hero { background-size: auto 9rem, cover; }
+  }
+  .auth, main[role=status], main:has(> [role=alert]) {
+    @apply grid min-h-svh place-content-center gap-4 bg-[#073c36] p-4 text-white;
+  }
+  .auth { grid-template-columns: minmax(0, 27rem); }
+  .card { @apply rounded-3xl bg-white p-6 text-left text-slate-900 sm:p-10; }
+  .brand { @apply mb-6 flex items-center gap-1 text-xl font-extrabold; }
+  .brand .ball { @apply mr-1; }
+  .brand span, .card a { @apply font-bold text-emerald-700; }
+  .card h1 { @apply text-3xl font-bold tracking-tight; }
+  .card p, .card footer, .card small { @apply text-sm font-normal text-slate-600; }
+  .card p { @apply mt-2 mb-6; }
+  .card form { @apply grid gap-4; }
+  .card label { @apply grid gap-1 text-sm font-semibold; }
+  .card input { @apply min-w-0 rounded-lg border border-slate-300 p-3; }
+  .card button, .actions button { @apply rounded-xl bg-emerald-700 p-3 font-semibold text-white hover:bg-emerald-800 disabled:opacity-60; }
+  .card footer { @apply mt-5; }
+  .card [role=alert] { @apply text-red-700; }
+  .actions { @apply flex flex-wrap justify-center gap-3; }
+}

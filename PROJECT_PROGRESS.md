@@ -1,5 +1,14 @@
 # Krikbuzz Live
 
+## Phase 6 – Frontend
+
+**Prompt 1 – Application shell and responsive navigation completed**
+
+- Added Tailwind CSS and its Vite plugin in `client/package.json`, `client/package-lock.json` and `client/vite.config.ts`. Updated `client/src/main.tsx` to load `styles.css` with the existing stylesheet in a lower-priority layer.
+- `client/src/App.tsx`, `layouts/AppLayout.tsx` and `components/Header.tsx` share a protected layout, active navigation, theme switch and logout. Navigation moves to its own row on small screens.
+- `client/src/pages/MatchCentre.tsx` and `client/src/assets/cricket.svg` provide the home screen and placeholders for Matches and Leaderboard. No sample match data was added.
+- Frontend type checking and production build passed. Chrome checks of the built assets with a mocked session covered the three routes, active links and horizontal overflow at 320, 390, 640, 768, 1024 and 1366 pixels. Login redirect, theme switching and logout also passed.
+
 ## Phase 5 – Real-time communication
 
 **Sequence synchronization and missed-ball replay completed**

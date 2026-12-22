@@ -1,0 +1,65 @@
+import { useSelector } from 'react-redux';
+import { Link } from 'react-router';
+import type { RootState } from '../app/store';
+
+const sections = {
+  matches: {
+    name: 'Matches', description: 'Fixtures, live scores and results',
+    icon: 'M4 5h16v16H4zM8 2v6m8-6v6M4 11h16M8 16h2m4 0h2',
+  },
+  leaderboard: {
+    name: 'Leaderboard', description: 'Fan rankings and points',
+    icon: 'M7 3h10v6a5 5 0 0 1-10 0zM7 5H3v2a5 5 0 0 0 5 5m9-7h4v2a5 5 0 0 1-5 5m-4 2v6m-5 1h10',
+  },
+};
+
+function SectionIcon({ path }: { path: string }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"
+      strokeLinecap="round" strokeLinejoin="round"
+      className="size-12 shrink-0 rounded-xl bg-emerald-50 p-3 text-emerald-800 dark:bg-emerald-950 dark:text-lime-300">
+      <path d={path} />
+    </svg>
+  );
+}
+
+export function Home() {
+  const user = useSelector((state: RootState) => state.auth.user);
+  return (
+    <>
+      <section className="hero rounded-3xl px-6 pt-10 pb-36 text-white sm:px-10 sm:py-20">
+        <p className="text-xs font-bold uppercase tracking-[.2em] text-lime-300">Krikbuzz Live</p>
+        <h1 className="my-3 text-4xl font-extrabold tracking-tight sm:text-5xl lg:text-6xl">Match centre</h1>
+        <p className="max-w-full text-emerald-50 sm:max-w-1/2">
+          Signed in as <strong>{user?.name}</strong> · <span className="capitalize">{user?.role}</span>
+        </p>
+      </section>
+      <div className="mt-6 grid gap-4 sm:grid-cols-2 sm:gap-6">
+        {Object.entries(sections).map(([path, section]) => (
+          <Link to={'/' + path} key={path} className="panel flex items-center gap-4 hover:border-emerald-500">
+            <SectionIcon path={section.icon} />
+            <div>
+              <h2 className="text-lg font-bold">{section.name}</h2>
+              <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{section.description}</p>
+            </div>
+            <span aria-hidden="true" className="ml-auto text-2xl">→</span>
+          </Link>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function ComingSoon({ section }: { section: typeof sections.matches }) {
+  return (
+    <section className="panel grid min-h-80 place-content-center justify-items-center text-center">
+      <SectionIcon path={section.icon} />
+      <h1 className="mt-5 text-3xl font-bold tracking-tight">{section.name}</h1>
+      <p className="mt-2 text-slate-600 dark:text-slate-300">{section.description} are coming soon.</p>
+      <Link className="mt-6 font-semibold text-emerald-800 underline underline-offset-4 dark:text-lime-300" to="/">Back to home</Link>
+    </section>
+  );
+}
+
+export function Matches() { return <ComingSoon section={sections.matches} />; }
+export function Leaderboard() { return <ComingSoon section={sections.leaderboard} />; }
