@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events';
-import type { ClientSession } from 'mongoose';
+import type { ClientSession, Types } from 'mongoose';
 import type { DeliveryData } from '../models/Delivery.ts';
 import type { InningsData } from '../models/Innings.ts';
 import { transaction } from '../repositories/deliveryRepository.ts';
@@ -13,6 +13,20 @@ export interface CommittedBall {
   innings: Pick<InningsData, 'inningsNumber' | 'totalRuns' | 'totalWickets' | 'legalBalls' | 'status'>;
   delivery: Omit<DeliveryData, 'eventId' | 'eventHash' | 'matchId' | 'inningsId' | 'seq' | 'timestamp'>
     & { _id: string; timestamp: string };
+}
+
+export function ballPayload(
+  saved: DeliveryData & { _id: Types.ObjectId }, score: CommittedBall['innings'],
+): CommittedBall {
+  const { _id, matchId, inningsId, timestamp, eventId, eventHash, seq, ...details } = saved;
+  return {
+    type: 'ball', seq, matchId: matchId.toString(), inningsId: inningsId.toString(),
+    delivery: { ...details, _id: _id.toString(), timestamp: timestamp.toISOString() },
+    innings: {
+      inningsNumber: score.inningsNumber, totalRuns: score.totalRuns,
+      totalWickets: score.totalWickets, legalBalls: score.legalBalls, status: score.status,
+    },
+  };
 }
 
 export interface DeliveryTransaction {

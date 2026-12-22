@@ -5,15 +5,16 @@ import { logger } from '../utils/logger.ts';
 import { authenticateSocket, type SocketData } from './authenticate.ts';
 import { registerMatchRooms, type MatchRoomEvents } from './matchRooms.ts';
 import { registerBallBroadcast, type BallEvents } from './ballBroadcast.ts';
+import { prepareReplay, replayHistory, type ReplayEvents } from './replay.ts';
 
 type ClientEvents = MatchRoomEvents;
-type ServerEvents = BallEvents;
+type ServerEvents = BallEvents & ReplayEvents;
 type InterServerEvents = Record<never, never>;
 export type LiveServer = Server<ClientEvents, ServerEvents, InterServerEvents, SocketData>;
 export type LiveSocket = Socket<ClientEvents, ServerEvents, InterServerEvents, SocketData>;
 
 function handleConnection(socket: LiveSocket) {
-  registerMatchRooms(socket);
+  registerMatchRooms(socket, replayHistory(socket));
   const log = logger.child({ socketId: socket.id });
   log.info('Socket connected');
   socket.once('disconnect', reason => log.info({ reason }, 'Socket disconnected'));
@@ -29,6 +30,7 @@ export function attachSocketServer(server: HttpServer): LiveServer {
     },
   });
   io.use(authenticateSocket);
+  io.use(prepareReplay);
   registerBallBroadcast(io);
   io.on('connection', handleConnection);
   return io;

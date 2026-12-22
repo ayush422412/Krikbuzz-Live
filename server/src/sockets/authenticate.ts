@@ -1,8 +1,10 @@
 import { authenticateBearer, type publicUser } from '../services/authService.ts';
 import { logger } from '../utils/logger.ts';
 import type { LiveSocket } from './index.ts';
+import type { ReplayRequest } from './replay.ts';
 
 export interface SocketData {
+  replay?: ReplayRequest;
   user: Pick<ReturnType<typeof publicUser>, 'id' | 'role'>;
 }
 

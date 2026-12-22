@@ -48,15 +48,37 @@ async function setup(t: TestContext) {
   return { server, io, host: '127.0.0.1:' + address.port };
 }
 
-async function handshake(host: string, auth: object) {
-  const client = new WebSocket('ws://' + host + '/ws/?EIO=4&transport=websocket');
+async function handshake(host: string, auth: object, query = '', listen?: (client: WebSocket) => void) {
+  const client = new WebSocket('ws://' + host + '/ws/?EIO=4&transport=websocket' + query);
   // Engine.IO sends OPEN first. Packet 40 connects the default Socket.IO namespace.
   const [open] = await once(client, 'message');
   assert.match(open.data, /^0\{/);
   const connected = once(client, 'message');
+  listen?.(client);
   client.send('40' + JSON.stringify(auth));
   const [reply] = await connected;
   return { client, packet: String(reply.data) };
+}
+
+async function replay(host: string, matchId: string, since: number) {
+  const balls: CommittedBall[] = [];
+  let completion!: Promise<{ matchId: string; seq: number }>;
+  const query = '&matchId=' + matchId + '&since=' + since;
+  const { client, packet } = await handshake(host, { token: fan.token }, query, client => {
+    completion = new Promise((resolve, reject) => {
+      client.addEventListener('close', () => reject(new Error('Replay interrupted')));
+      client.addEventListener('message', e => {
+        if (!String(e.data).startsWith('42[')) return;
+        const [event, data] = JSON.parse(String(e.data).slice(2));
+        if (event === 'ball') balls.push(data);
+        if (event === 'replay:complete') resolve(data);
+      });
+    });
+  });
+  assert.match(packet, /^40\{/);
+  const completed = await completion;
+  client.close();
+  return { balls, completed };
 }
 
 async function connect(host: string, auth: object = { token: fan.token }) {
@@ -141,6 +163,63 @@ test('committed balls reach both fans in order, excluding retries and other room
     assert.equal(a.balls.length, 3);
     assert.deepEqual(b.balls, a.balls);
     assert.deepEqual(outside.balls, []);
+    assert.deepEqual((await replay(host, match.publicId, 0)).balls, a.balls);
+    assert.deepEqual((await replay(host, match.id, 1)).balls, a.balls.slice(1));
+    assert.deepEqual(await replay(host, match.id, 3), {
+      balls: [], completed: { matchId: match.id, seq: 3 },
+    });
+  });
+
+test('replay handles empty history and rejects invalid, future and unknown cursors', { timeout: 8000 }, async t => {
+  const { host } = await setup(t);
+  const match = await fixture();
+  assert.deepEqual(await replay(host, match.id, 0), {
+    balls: [], completed: { matchId: match.id, seq: 0 },
+  });
+  for (const query of [
+    '&since=0', '&matchId=bad%20id&since=0', '&matchId=missing&since=0',
+    ...['', '1', '-1', '1.5', '3e2', '9007199254740992', '0&since=0']
+      .map(value => '&matchId=' + match.id + '&since=' + value),
+  ]) {
+    const { client, packet } = await handshake(host, { token: fan.token }, query);
+    client.close();
+    assert.match(packet, /^44\{/, query);
+  }
+});
+
+test('replay pages through innings in sequence and resumes after server restart',
+  { timeout: 15000 }, async t => {
+    const { host, io } = await setup(t);
+    const match = await fixture();
+    const first = await Innings.create({
+      matchId: match._id, inningsNumber: 1, battingTeam: 'teamA', bowlingTeam: 'teamB',
+      status: 'COMPLETED', totalRuns: 260, extras: { wides: 260 },
+    });
+    await Delivery.insertMany(Array.from({ length: 260 }, (_, i) => ({
+      matchId: match._id, inningsId: first._id, seq: 260 - i, over: 1, ballInOver: 1,
+      batsman: 'A', nonStriker: 'B', bowler: 'C', extras: { wides: 1 },
+      totalRuns: 1, isLegalDelivery: false,
+    })));
+    const second = await Innings.create({
+      matchId: match._id, inningsNumber: 2, battingTeam: 'teamB', bowlingTeam: 'teamA',
+    });
+    await Match.updateOne({ _id: match._id }, { currentInnings: 2, status: 'LIVE' });
+    const input = { matchId: match.id, inningsId: second.id,
+      striker: 'C', nonStriker: 'D', bowler: 'A', batRuns: 2 };
+    assert.equal((await persistDelivery(input, 'first')).seq, 261);
+    const all = await replay(host, match.publicId, 0);
+    assert.deepEqual(all.balls.map(b => b.seq), Array.from({ length: 261 }, (_, i) => i + 1));
+    assert.equal(all.balls[259].innings.status, 'COMPLETED');
+    assert.equal(all.balls[259].innings.totalRuns, 260);
+    assert.equal(all.balls[260].innings.totalRuns, 2);
+    await io.close();
+    await mongoose.disconnect();
+    await connectTestDatabase(dbName);
+    const restarted = await setup(t);
+    assert.equal((await persistDelivery(input, 'second')).seq, 262);
+    const tail = await replay(restarted.host, match.id, 259);
+    assert.deepEqual(tail.balls.map(b => b.seq), [260, 261, 262]);
+    assert.deepEqual(tail.balls.map(b => b.innings.totalRuns), [260, 2, 4]);
   });
 
 test('simulator broadcasts only after its lease and scoring transaction commits',

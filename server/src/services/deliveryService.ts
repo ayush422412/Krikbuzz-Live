@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { deliveryTransaction, type DeliveryTransaction } from './deliveryTransaction.ts';
+import { ballPayload, deliveryTransaction, type DeliveryTransaction } from './deliveryTransaction.ts';
 import { z } from 'zod';
 import { matchIdentifier } from '../validators/matchValidator.ts';
 import * as repository from '../repositories/deliveryRepository.ts';
@@ -48,16 +48,7 @@ export async function persistDelivery(input: DeliveryInput, eventId: string, tra
       scoringState: { striker, nonStriker, dismissedBatters, target, maxOvers },
     });
     await innings.save({ session });
-    const { _id, matchId, inningsId, timestamp, eventId: internalId, eventHash: hash,
-      seq: savedSeq, ...details } = saved.toObject({ versionKey: false });
-    balls.push({
-      type: 'ball', seq: savedSeq, matchId: matchId.toString(), inningsId: inningsId.toString(),
-      delivery: { ...details, _id: _id.toString(), timestamp: timestamp.toISOString() },
-      innings: {
-        inningsNumber: innings.inningsNumber, totalRuns: innings.totalRuns,
-        totalWickets: innings.totalWickets, legalBalls: innings.legalBalls, status: innings.status,
-      },
-    });
+    balls.push(ballPayload(saved.toObject({ versionKey: false }), innings));
     return { id: saved._id.toString(), seq };
   }
 
@@ -67,7 +58,7 @@ export async function persistDelivery(input: DeliveryInput, eventId: string, tra
   return write(transaction);
 }
 
-const historyQuery = z.strictObject({
+export const historyQuery = z.strictObject({
   since: z.string().regex(/^\d+$/, 'since must be a non-negative integer.')
     .transform(Number).pipe(z.int().nonnegative()).default(0),
 });

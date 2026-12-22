@@ -36,9 +36,9 @@ async function updateMembership(socket: LiveSocket, payload: unknown, join: bool
   return { ok: true, matchId, joined: join };
 }
 
-export function registerMatchRooms(socket: LiveSocket) {
+export function registerMatchRooms(socket: LiveSocket, initialMembership: Promise<void>) {
   // Preserve arrival order even when a public ID and ObjectId refer to the same match.
-  let pending = Promise.resolve();
+  let pending = initialMembership;
   const handler = (join: boolean): RoomHandler => (payload, ack) => {
     pending = pending.then(async () => {
       if (!socket.connected) return;

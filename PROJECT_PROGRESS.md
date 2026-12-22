@@ -2,6 +2,14 @@
 
 ## Phase 5 – Real-time communication
 
+**Sequence synchronization and missed-ball replay completed**
+
+- `server/src/sockets/replay.ts`, `authenticate.ts`, `index.ts` and `matchRooms.ts` support authenticated Socket.IO connections on `/ws?matchId=<id>&since=<seq>`. Either identifier works. Omitting since with a match starts at zero. Invalid, ambiguous or future cursors and unknown matches fail the handshake. Ordinary connections still support manual room joins.
+- `server/src/repositories/deliveryRepository.ts`, `server/src/services/deliveryService.ts` and `deliveryTransaction.ts` reuse the persisted sequence, ordered history query and shared ball payload. Replay reads 128 rows at a time, reconstructs historical innings totals and waits for the transport buffer to drain between pages. HTTP history still returns only `{ "balls": [...] }`.
+- Clients track the last contiguous sequence per match. Ignore older or equal sequences and request missing history on a gap. `replay:complete` reports the canonical matchId and final seq, including empty replays.
+- `server/tests/sockets.test.ts` verified live payload parity, zero, partial and current cursors, invalid requests, empty matches, ordered multi-page replay across innings and continuity after socket server restart and MongoDB reconnect. All 45 backend tests passed, including concurrent writes, duplicate and out-of-order suppression. Type checking and production build passed.
+- Replay stops at the sequence captured during the handshake. Deliveries committed before room entry but after that cutoff can be missed. A race-free handoff and cross-server messaging remain pending.
+
 **Real-time ball broadcasting completed**
 
 - `server/src/services/deliveryService.ts`, `server/src/services/deliveryTransaction.ts` and `server/src/simulator/tick.ts` share the scoring transaction. Each attempt stages only newly saved balls. The winning attempt publishes after commit, including the simulator lease check. Local writes for each match run in sequence.

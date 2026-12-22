@@ -57,3 +57,33 @@ export function history(matchId: Types.ObjectId, since: number) {
   return Delivery.find({ matchId, seq: { $gt: since } })
     .select('-__v').sort({ seq: 1 }).batchSize(256).lean();
 }
+
+export async function latestSequence(matchId: Types.ObjectId) {
+  const last = await Delivery.findOne({ matchId }).sort({ seq: -1 }).select('seq').lean();
+  return last?.seq ?? 0;
+}
+
+// Seed only the partially replayed innings. Earlier innings never contribute
+// to its totals, and subsequent innings start at zero.
+export async function replayScore(matchId: Types.ObjectId, inningsId: Types.ObjectId, since: number) {
+  const innings = await Innings.findOne({ matchId, _id: inningsId })
+    .select('inningsNumber status').lean().orFail();
+  const last = innings.status === 'COMPLETED'
+    ? await Delivery.findOne({ matchId, inningsId }).sort({ seq: -1 }).select('seq').lean()
+    : null;
+  const [prefix] = since ? await Delivery.aggregate<{
+    totalRuns: number; legalBalls: number; totalWickets: number;
+  }>([
+    { $match: { matchId, inningsId, seq: { $lte: since } } },
+    { $group: {
+      _id: null, totalRuns: { $sum: '$totalRuns' },
+      legalBalls: { $sum: { $cond: ['$isLegalDelivery', 1, 0] } },
+      totalWickets: { $sum: { $cond: ['$wicket', 1, 0] } },
+    } },
+  ]) : [];
+  return {
+    inningsNumber: innings.inningsNumber, finalSeq: last?.seq,
+    totalRuns: prefix?.totalRuns ?? 0, totalWickets: prefix?.totalWickets ?? 0,
+    legalBalls: prefix?.legalBalls ?? 0,
+  };
+}
