@@ -2,6 +2,10 @@ import type { Request, Response } from 'express';
 import { loginUser, registerUser } from '../services/authService.ts';
 import { loginSchema, signupSchema } from '../validators/authValidator.ts';
 
+export function me(req: Request, res: Response) {
+  res.set('Cache-Control', 'no-store').json(req.user);
+}
+
 export async function login(req: Request, res: Response) {
   const result = loginSchema.safeParse(req.body);
   if (!result.success) {

@@ -28,7 +28,13 @@ Both type checks and builds passed. Chrome verified the theme toggle and RTK Que
 - Updated `utils/jwt.ts` and `server/.env.example`. Tokens carry the user ID in `sub`, the stored role, issue time and expiry. `JWT_EXPIRES_IN` defaults to `1h` and accepts positive durations such as `15m`.
 - Both TypeScript checks and the backend build passed. Isolated MongoDB tests verified signup, login, normalized email, identical 401 responses, invalid input (400), public fields, JWT signatures, fan and admin claims, and a 15-minute expiry override.
 
-Authentication middleware, authorization and frontend authentication are pending.
+**Prompt 4 completed** – Authentication middleware and protected profile
+
+- Added `middleware/authenticate.ts` and extended `utils/jwt.ts` to verify HS256 Bearer tokens, expiry, user ID and role. The typed request uses the current MongoDB profile.
+- Updated `services/authService.ts`, `controllers/authController.ts` and `routes/auth.ts`. Protected `GET /api/auth/me` returns only id, name, email and role. Signup and login remain public.
+- Both TypeScript checks and the backend build passed. Isolated API tests verified public signup and login, current profile data, ignored identity overrides, and 401 responses for missing, malformed, incorrectly signed or expired tokens, invalid claims and deleted users.
+
+Role authorization and frontend authentication are pending.
 
 ## Phase 1 – Project Foundation completed
 

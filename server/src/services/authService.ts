@@ -14,10 +14,15 @@ export class InvalidCredentialsError extends Error {
   }
 }
 
-function authResponse(account: InstanceType<typeof User>) {
+export function publicUser(account: InstanceType<typeof User>) {
   const id = account._id.toString();
   const { name, email, role } = account;
-  return { token: signToken(id, role), user: { id, name, email, role } };
+  return { id, name, email, role };
+}
+
+function authResponse(account: InstanceType<typeof User>) {
+  const user = publicUser(account);
+  return { token: signToken(user.id, user.role), user };
 }
 
 export async function loginUser(input: z.infer<typeof loginSchema>) {

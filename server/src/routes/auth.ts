@@ -1,8 +1,10 @@
 import { Router } from 'express';
-import { login, signup } from '../controllers/authController.ts';
+import { login, me, signup } from '../controllers/authController.ts';
+import { authenticate } from '../middleware/authenticate.ts';
 
 const router = Router();
 router.post('/signup', signup);
 router.post('/login', login);
+router.get('/me', authenticate, me);
 
 export default router;
