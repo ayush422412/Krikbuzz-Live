@@ -29,6 +29,13 @@
 - Positions are one-based. Wides and no-balls repeat the current position. Run rate uses six balls per over and returns zero before the first legal ball.
 - Backend type checks and production build passed. All 12 tests passed, including seven new cases in `server/tests/scoring.test.ts` covering runs, extras, wickets, over boundaries, run rate and invalid input. No API contracts changed.
 
+**Delivery scoring rules completed**
+
+- Extended `server/src/scoring/` to track batter positions, dismissals, bowler wicket credit, legal-ball overs, remaining balls, run rate and innings status. Automatic wide and no-ball awards and penalty runs do not rotate strike.
+- For run-outs, enter only completed runs and use `crossedOnRunOut` for crossing during the unfinished run. Supply `newBatter` at dismissal or fill the vacant end on the next delivery. The returned innings snapshot carries the updated ends and dismissed batters.
+- T20 and ODI default to 20 and 50 overs respectively. Supply `maxOvers` for a revised limit and `target` for a chase. Tests and unspecified formats have no automatic limit. Ten wickets, a reached target or the final legal ball close the innings.
+- Backend type checks, the production build and all 21 tests passed, including 16 scoring tests in `server/tests/scoring.test.ts`. These changes affect in-memory calculations only. Existing API contracts and persisted schemas are unchanged.
+
 ## TypeScript migration completed
 
 Both apps use strict TypeScript with separate compiler settings. Node.js 24 runs the backend source in development and compiled ES modules in production.

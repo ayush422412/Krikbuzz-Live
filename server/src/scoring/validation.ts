@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { deliveryTotal, isLegalDelivery } from './calculations.ts';
+import { creditsBowler, deliveryTotal, isLegalDelivery, runningRuns } from './calculations.ts';
 import { dismissals } from './types.ts';
 
 const id = z.string().regex(/^[a-f\d]{24}$/i, 'Invalid MongoDB ID.').toLowerCase();
@@ -15,6 +15,13 @@ const extras = z.strictObject({
 export const inningsStateSchema = z.object({
   matchId: id, inningsId: id, totalRuns: count, totalWickets: count.max(10),
   legalBalls: count, extras,
+  status: z.enum(['UPCOMING', 'IN_PROGRESS', 'COMPLETED']).optional(),
+  format: z.enum(['T20', 'ODI', 'TEST']).optional(),
+  maxOvers: z.int().positive().max(Math.floor(Number.MAX_SAFE_INTEGER / 6)).optional(),
+  target: z.int().positive().optional(),
+  striker: player.nullish(),
+  nonStriker: player.nullish(),
+  dismissedBatters: z.array(player).max(10).default([]),
 });
 
 export const deliveryInputSchema = z.strictObject({
@@ -28,6 +35,8 @@ export const deliveryInputSchema = z.strictObject({
   wicket: z.boolean().default(false),
   dismissalType: z.enum(dismissals).optional(),
   dismissedPlayer: player.optional(),
+  newBatter: player.optional(),
+  crossedOnRunOut: z.boolean().default(false),
   isLegalDelivery: z.boolean().optional(),
 }).superRefine((input, ctx) => {
   const { striker, nonStriker, bowler, batRuns, extras, wicket, dismissalType, dismissedPlayer } = input;
@@ -41,6 +50,14 @@ export const deliveryInputSchema = z.strictObject({
   if ((wides && noBalls) || [batRuns, wides, byes, legByes].filter(Boolean).length > 1) {
     reject('extras', 'Conflicting run types on one delivery.');
   }
+  if (noBalls > 1) reject('extras', 'Record only the automatic no-ball run under noBalls.');
+  if (extras.penaltyRuns % 5 !== 0) reject('extras', 'Penalty awards must be in units of five runs.');
+  if (input.crossedOnRunOut && dismissalType !== 'RUN_OUT') {
+    reject('crossedOnRunOut', 'Crossing on an unfinished run applies only to a run-out.');
+  }
+  if (input.newBatter && (!wicket || [striker, nonStriker, bowler].includes(input.newBatter))) {
+    reject('newBatter', 'A replacement must be a different batter entering after a wicket.');
+  }
   if (!Number.isSafeInteger(deliveryTotal(batRuns, extras))) reject('batRuns', 'Run total is too large.');
   if (input.isLegalDelivery !== undefined && input.isLegalDelivery !== isLegalDelivery(extras)) {
     reject('isLegalDelivery', 'Wides and no-balls are illegal deliveries.');
@@ -51,9 +68,12 @@ export const deliveryInputSchema = z.strictObject({
     if (dismissedPlayer !== striker && dismissedPlayer !== nonStriker) {
       reject('dismissedPlayer', 'Identify the dismissed batter.');
     }
-    if (dismissalType && ['BOWLED', 'CAUGHT', 'LBW', 'STUMPED', 'HIT_WICKET', 'HIT_BALL_TWICE'].includes(dismissalType)) {
+    if (dismissalType === 'TIMED_OUT' || dismissalType === 'RETIRED_OUT') {
+      reject('dismissalType', 'This dismissal occurs outside a delivery.');
+    }
+    if (creditsBowler(dismissalType) || dismissalType === 'HIT_BALL_TWICE') {
       if (dismissedPlayer !== striker) reject('dismissedPlayer', 'This dismissal applies only to the striker.');
-      if (batRuns) reject('batRuns', 'Bat runs cannot accompany this dismissal.');
+      if (runningRuns(batRuns, extras)) reject('extras', 'Completed runs cannot accompany this dismissal.');
     }
     if (noBalls && !['RUN_OUT', 'OBSTRUCTING_THE_FIELD', 'HIT_BALL_TWICE'].includes(dismissalType ?? '')) {
       reject('dismissalType', 'Invalid dismissal on a no-ball.');
@@ -65,3 +85,4 @@ export const deliveryInputSchema = z.strictObject({
 });
 
 export type DeliveryInput = z.input<typeof deliveryInputSchema>;
+export type ValidatedDelivery = z.output<typeof deliveryInputSchema>;

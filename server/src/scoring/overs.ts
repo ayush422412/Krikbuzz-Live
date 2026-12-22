@@ -1,3 +1,5 @@
+import type { InningsState } from './types.ts';
+
 const ballsPerOver = 6;
 
 function checkCount(value: number) {
@@ -19,4 +21,13 @@ export function currentRunRate(totalRuns: number, legalBalls: number) {
   checkCount(totalRuns);
   checkCount(legalBalls);
   return legalBalls === 0 ? 0 : (totalRuns * ballsPerOver) / legalBalls;
+}
+
+export function overProgress({ legalBalls, format, maxOvers }: InningsState) {
+  const limit = maxOvers ?? (format === 'T20' ? 20 : format === 'ODI' ? 50 : undefined);
+  const { over, ballInOver } = nextBall(legalBalls);
+  return {
+    overs: `${over - 1}.${ballInOver - 1}`,
+    ballsRemaining: limit === undefined ? null : Math.max(0, limit * ballsPerOver - legalBalls),
+  };
 }
