@@ -8,6 +8,12 @@ import { connectTestDatabase } from './database.ts';
 import { registerUser } from '../src/services/authService.ts';
 import User from '../src/models/User.ts';
 import Match from '../src/models/Match.ts';
+import Innings from '../src/models/Innings.ts';
+import Delivery from '../src/models/Delivery.ts';
+import { persistDelivery } from '../src/services/deliveryService.ts';
+import { deliveryEvents, type CommittedBall } from '../src/services/deliveryTransaction.ts';
+import { scheduleMatch, claimDueMatch } from '../src/simulator/coordination.ts';
+import { runTick } from '../src/simulator/tick.ts';
 import type { MatchRoomEvents } from '../src/sockets/matchRooms.ts';
 import { signToken } from '../src/utils/jwt.ts';
 import app from '../src/app.ts';
@@ -21,6 +27,7 @@ before(async () => {
   process.env.JWT_SECRET = secret;
   process.env.JWT_EXPIRES_IN = '1h';
   await connectTestDatabase(dbName);
+  await Promise.all([Match.init(), Innings.init(), Delivery.init()]);
   fan = await registerUser({ name: 'Fan', email: 'fan@example.org', password: randomUUID() });
 });
 
@@ -73,6 +80,86 @@ async function roomRequest(client: WebSocket, event: keyof MatchRoomEvents, payl
   assert.match(message.data, /^431\[/);
   return JSON.parse(message.data.slice(3))[0];
 }
+
+async function watchMatch(host: string, matchId: string, token = fan.token) {
+  const { client } = await connect(host, { token });
+  const balls: CommittedBall[] = [];
+  client.addEventListener('message', message => {
+    const packet = String(message.data);
+    if (!packet.startsWith('42[')) return;
+    const [name, ball] = JSON.parse(packet.slice(2));
+    if (name === 'ball') balls.push(ball);
+  });
+  assert.equal((await roomRequest(client, 'match:join', { matchId })).ok, true);
+  // An ordered ACK after the writes drains earlier packets without timing sleeps.
+  async function flush() {
+    const ack = new Promise<void>(resolve => {
+      function receive(message: MessageEvent) {
+        if (!String(message.data).startsWith('432[')) return;
+        client.removeEventListener('message', receive);
+        resolve();
+      }
+      client.addEventListener('message', receive);
+    });
+    client.send('422' + JSON.stringify(['match:join', { matchId }]));
+    await ack;
+  }
+  return { balls, flush };
+}
+
+test('committed balls reach both fans in order, excluding retries and other rooms',
+  { timeout: 12000 }, async t => {
+    const { host } = await setup(t);
+    const match = await fixture();
+    const other = await fixture();
+    const second = await registerUser({ name: 'Viewer', email: 'viewer@example.org', password: randomUUID() });
+    const a = await watchMatch(host, match.id);
+    const b = await watchMatch(host, match.publicId, second.token);
+    const outside = await watchMatch(host, other.id);
+    const innings = await Innings.create({
+      matchId: match._id, inningsNumber: 1, battingTeam: 'teamA', bowlingTeam: 'teamB',
+    });
+    const input = { matchId: match.id, inningsId: innings.id,
+      striker: 'A', nonStriker: 'B', bowler: 'C', batRuns: 4 };
+    const saved = await persistDelivery(input, 'first');
+    await persistDelivery(input, 'first');
+    await Promise.all([persistDelivery(input, 'second'), persistDelivery(input, 'third')]);
+    await a.flush();
+    assert.deepEqual(a.balls.map(ball => ball.seq), [1, 2, 3]);
+    const first = a.balls[0];
+    assert.equal(first.type, 'ball');
+    assert.equal(first.matchId, match.id);
+    assert.equal(first.inningsId, innings.id);
+    assert.equal(first.delivery._id, saved.id);
+    assert.equal(first.delivery.totalRuns, 4);
+    assert.equal(first.delivery.timestamp, (await Delivery.findById(saved.id).orFail()).timestamp.toISOString());
+    assert(!('eventHash' in first.delivery || 'eventId' in first.delivery));
+    assert.deepEqual(a.balls.map(ball => ball.innings.totalRuns), [4, 8, 12]);
+    deliveryEvents.emit('committed', first);
+    deliveryEvents.emit('committed', a.balls[2]);
+    await Promise.all([a.flush(), b.flush(), outside.flush()]);
+    assert.equal(a.balls.length, 3);
+    assert.deepEqual(b.balls, a.balls);
+    assert.deepEqual(outside.balls, []);
+  });
+
+test('simulator broadcasts only after its lease and scoring transaction commits',
+  { timeout: 8000 }, async t => {
+    const { host } = await setup(t);
+    const match = await fixture();
+    const viewer = await watchMatch(host, match.id);
+    await scheduleMatch(match._id);
+    const lease = await claimDueMatch(match._id, 'test');
+    assert(lease);
+    await assert.rejects(runTick({ ...lease, generation: lease.generation + 1 }), /lease lost/);
+    await viewer.flush();
+    assert.equal(await Delivery.countDocuments({ matchId: match.id }), 0);
+    assert.equal(viewer.balls.length, 0);
+    await runTick(lease);
+    await viewer.flush();
+    assert.deepEqual(viewer.balls.map(ball => ball.seq), [1]);
+    assert.equal(viewer.balls[0].delivery._id, (await Delivery.findOne({ matchId: match.id }).orFail()).id);
+  });
 
 test('verified aliases join one room, duplicate requests and rapid leave preserve order',
   { timeout: 8000 }, async t => {

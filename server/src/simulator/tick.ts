@@ -1,14 +1,15 @@
 import Delivery from '../models/Delivery.ts';
 import Innings from '../models/Innings.ts';
 import Match from '../models/Match.ts';
-import { transaction } from '../repositories/deliveryRepository.ts';
+import { deliveryTransaction } from '../services/deliveryTransaction.ts';
 import { persistDelivery } from '../services/deliveryService.ts';
 import { finishTick, type Lease } from './coordination.ts';
 import { generateDelivery } from './generator.ts';
 import { advanceInnings, currentInnings } from './matchState.ts';
 
 export function runTick(job: Lease) {
-  return transaction(async session => {
+  return deliveryTransaction(String(job._id), async tx => {
+    const { session } = tx;
     const match = await Match.findById(job._id).select('+lastDeliverySeq').session(session).lean();
     if (!match || match.status === 'COMPLETED') {
       await finishTick(job, session, true, false);
@@ -28,7 +29,7 @@ export function runTick(job: Lease) {
         ...innings.toObject(), matchId: String(match._id), inningsId: innings.id,
         sequence, freeHit: job.freeHit,
       });
-      const receipt = await persistDelivery(input, `sim:${sequence}`, session);
+      const receipt = await persistDelivery(input, `sim:${sequence}`, tx);
       if (receipt.seq !== sequence) throw new Error('Unexpected simulator sequence.');
       inningsEnded = Boolean(await Innings.exists({ _id: innings._id, status: 'COMPLETED' }).session(session));
       freeHit = match.format !== 'TEST' && !inningsEnded &&

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { ClientSession } from 'mongoose';
+import { deliveryTransaction, type DeliveryTransaction } from './deliveryTransaction.ts';
 import { z } from 'zod';
 import { matchIdentifier } from '../validators/matchValidator.ts';
 import * as repository from '../repositories/deliveryRepository.ts';
@@ -9,14 +9,14 @@ import { deliveryInputSchema, type DeliveryInput } from '../scoring/validation.t
 import { isLegalDelivery } from '../scoring/calculations.ts';
 
 // Callers must reuse the same event ID on retry, including after a lost response.
-export async function persistDelivery(input: DeliveryInput, eventId: string, transaction?: ClientSession) {
+export async function persistDelivery(input: DeliveryInput, eventId: string, transaction?: DeliveryTransaction) {
   const ball = deliveryInputSchema.parse(input);
   const key = z.string().trim().min(1).max(128).parse(eventId);
   const eventHash = createHash('sha256').update(JSON.stringify({
     ...ball, isLegalDelivery: isLegalDelivery(ball.extras),
   })).digest('hex');
 
-  async function write(session: ClientSession) {
+  async function write({ session, balls }: DeliveryTransaction) {
     const existing = await repository.findEvent(ball.matchId, key, session);
     if (existing) {
       if (existing.eventHash !== eventHash) throw new Error('Event ID already used for another delivery.');
@@ -48,12 +48,22 @@ export async function persistDelivery(input: DeliveryInput, eventId: string, tra
       scoringState: { striker, nonStriker, dismissedBatters, target, maxOvers },
     });
     await innings.save({ session });
+    const { _id, matchId, inningsId, timestamp, eventId: internalId, eventHash: hash,
+      seq: savedSeq, ...details } = saved.toObject({ versionKey: false });
+    balls.push({
+      type: 'ball', seq: savedSeq, matchId: matchId.toString(), inningsId: inningsId.toString(),
+      delivery: { ...details, _id: _id.toString(), timestamp: timestamp.toISOString() },
+      innings: {
+        inningsNumber: innings.inningsNumber, totalRuns: innings.totalRuns,
+        totalWickets: innings.totalWickets, legalBalls: innings.legalBalls, status: innings.status,
+      },
+    });
     return { id: saved._id.toString(), seq };
   }
 
   // Simulator ticks commit the delivery, innings transition and lease together.
-  if (!transaction) return repository.transaction(write);
-  if (!transaction.inTransaction()) throw new Error('Expected an active delivery transaction.');
+  if (!transaction) return deliveryTransaction(ball.matchId, write);
+  if (!transaction.session.inTransaction()) throw new Error('Expected an active delivery transaction.');
   return write(transaction);
 }
 

@@ -16,6 +16,10 @@ export interface MatchRoomEvents {
   'match:leave': RoomHandler;
 }
 
+export function matchRoom(matchId: string) {
+  return 'match:' + matchId;
+}
+
 async function updateMembership(socket: LiveSocket, payload: unknown, join: boolean): Promise<RoomResult> {
   const parsed = request.safeParse(payload);
   if (!parsed.success) return { ok: false, error: 'INVALID_REQUEST' };
@@ -24,7 +28,7 @@ async function updateMembership(socket: LiveSocket, payload: unknown, join: bool
   if (!socket.connected) return { ok: false, error: 'ROOM_UNAVAILABLE' };
 
   const matchId = match._id.toHexString();
-  const room = 'match:' + matchId;
+  const room = matchRoom(matchId);
   if (socket.rooms.has(room) !== join) {
     if (join) await socket.join(room);
     else await socket.leave(room);

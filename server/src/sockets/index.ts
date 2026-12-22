@@ -4,9 +4,10 @@ import { origins } from '../config/origins.ts';
 import { logger } from '../utils/logger.ts';
 import { authenticateSocket, type SocketData } from './authenticate.ts';
 import { registerMatchRooms, type MatchRoomEvents } from './matchRooms.ts';
+import { registerBallBroadcast, type BallEvents } from './ballBroadcast.ts';
 
 type ClientEvents = MatchRoomEvents;
-type ServerEvents = Record<never, never>;
+type ServerEvents = BallEvents;
 type InterServerEvents = Record<never, never>;
 export type LiveServer = Server<ClientEvents, ServerEvents, InterServerEvents, SocketData>;
 export type LiveSocket = Socket<ClientEvents, ServerEvents, InterServerEvents, SocketData>;
@@ -28,6 +29,7 @@ export function attachSocketServer(server: HttpServer): LiveServer {
     },
   });
   io.use(authenticateSocket);
+  registerBallBroadcast(io);
   io.on('connection', handleConnection);
   return io;
 }

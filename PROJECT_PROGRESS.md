@@ -2,6 +2,13 @@
 
 ## Phase 5 – Real-time communication
 
+**Real-time ball broadcasting completed**
+
+- `server/src/services/deliveryService.ts`, `server/src/services/deliveryTransaction.ts` and `server/src/simulator/tick.ts` share the scoring transaction. Each attempt stages only newly saved balls. The winning attempt publishes after commit, including the simulator lease check. Local writes for each match run in sequence.
+- `server/src/sockets/ballBroadcast.ts`, `index.ts` and `matchRooms.ts` send a typed `ball` event to the authenticated match room. It includes type, sequence, match and innings IDs, public delivery details and the resulting innings totals and status. Active rooms ignore repeated or older sequences.
+- `server/tests/sockets.test.ts` verified two fans, room isolation, concurrent ordering, duplicate suppression, simulator rollback and successful commit. Backend type checking, production build and all 43 tests passed, including 11 socket tests and the existing history and scoreboard checks.
+- Live delivery is best effort on the writing server. A disconnect or crash after commit can leave a viewer missing an event. MongoDB retains history. Cross-server distribution and reconnect synchronization remain pending.
+
 **Match room management completed**
 
 - `server/src/sockets/index.ts` registers handlers from `server/src/sockets/matchRooms.ts` after authentication. Fans and admins can send `match:join` or `match:leave` with `{ matchId }` and an optional acknowledgement. Successful replies include the canonical match ID and joined state.
