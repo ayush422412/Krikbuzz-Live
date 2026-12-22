@@ -10,9 +10,8 @@ export interface BallEvents {
 }
 
 export function registerBallBroadcast(io: LiveServer, bus: BallBus) {
-  const rooms = io.sockets.adapter.rooms;
   function notify(id: string, seq: number, ball?: CommittedBall) {
-    const members = rooms.get(matchRoom(id));
+    const members = io.sockets.adapter.rooms.get(matchRoom(id));
     if (!members) return;
     for (const member of members) {
       const socket = io.sockets.sockets.get(member);
@@ -26,7 +25,7 @@ export function registerBallBroadcast(io: LiveServer, bus: BallBus) {
 
   const checking = new Set<string>();
   function resync() {
-    for (const room of rooms.keys()) {
+    for (const room of io.sockets.adapter.rooms.keys()) {
       if (!room.startsWith('match:') || checking.has(room)) continue;
       const id = room.slice(6);
       checking.add(room);

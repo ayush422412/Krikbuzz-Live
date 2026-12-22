@@ -7,11 +7,13 @@ import { registerMatchRooms, type MatchRoomEvents } from './matchRooms.ts';
 import { registerBallBroadcast, type BallEvents } from './ballBroadcast.ts';
 import { prepareReplay, type ReplayEvents } from './replay.ts';
 import { startReplay } from './matchFeed.ts';
-import { deliveryEvents } from '../services/deliveryTransaction.ts';
+import { deliveryEvents, type CommittedBall } from '../services/deliveryTransaction.ts';
 
 type ClientEvents = MatchRoomEvents;
 type ServerEvents = BallEvents & ReplayEvents;
-type InterServerEvents = Record<never, never>;
+interface InterServerEvents {
+  'match:committed': (ball: CommittedBall) => void;
+}
 export type LiveServer = Server<ClientEvents, ServerEvents, InterServerEvents, SocketData>;
 export type LiveSocket = Socket<ClientEvents, ServerEvents, InterServerEvents, SocketData>;
 

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { dismissals } from '../scoring/types.ts';
-import type { Client } from '../config/redis.ts';
+import type { LiveServer } from '../sockets/index.ts';
 import { logger } from '../utils/logger.ts';
 import type { BallBus, CommittedBall } from './deliveryTransaction.ts';
 
@@ -22,17 +22,12 @@ const packet = z.object({
   }),
 });
 
-export async function subscribeBalls(client: Client, channel: string, bus: BallBus) {
-  await client.subscribe(channel, message => {
-    try {
-      const ball: CommittedBall = packet.parse(JSON.parse(message));
-      bus.emit('received', ball);
-    } catch {
-      logger.warn('Invalid ball notification');
-    }
-  });
-  // node-redis restores subscriptions before reporting ready on reconnect.
-  const resync = () => bus.emit('resync');
-  client.on('ready', resync);
-  resync();
+export function subscribeBalls(io: LiveServer, bus: BallBus) {
+  function receive(message: CommittedBall) {
+    const ball = packet.safeParse(message);
+    if (ball.success) bus.emit('received', ball.data);
+    else logger.warn('Invalid ball notification');
+  }
+  io.on('match:committed', receive);
+  return () => io.off('match:committed', receive);
 }

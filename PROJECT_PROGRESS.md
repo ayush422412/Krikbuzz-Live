@@ -11,12 +11,19 @@
 
 ## Phase 5 – Real-time communication
 
+**Distributed Socket.IO rooms completed**
+
+- Added `@socket.io/redis-adapter` in `server/package.json` and `server/package-lock.json`. Updated `server/server.ts`, `server/src/sockets/redisAdapter.ts` and `server/src/services/ballDistribution.ts`. The server waits for both Redis connections and adapter subscriptions before listening. Shutdown closes Socket.IO before releasing the two Redis clients.
+- Updated `server/src/services/ballPublisher.ts`, `ballSubscriber.ts`, `server/src/sockets/index.ts` and `ballBroadcast.ts`. The adapter carries each committed ball to the other servers through one internal event. It replaces the separate ball channel. Each server sends to its own match room through the existing ordered feed, including during replay.
+- `server/tests/sockets.test.ts` ran two HTTP and Socket.IO servers in one process with separate event buses and Redis connections. Tests covered room membership across servers, leaving and rejoining, simulator delivery, duplicate packets, unrelated rooms, reconnects, replay, startup failure and shutdown. All 48 backend tests, TypeScript checks and the production build passed.
+- Without `REDIS_URL`, the server logs a warning and runs locally. With Redis configured, adapter startup fails after a 10-second timeout. A later outage can delay remote balls until recovery or the next MongoDB check. No fan capacity was measured.
+
 **Replay-to-live synchronization and Redis Pub/Sub completed**
 
 - `server/src/sockets/matchFeed.ts`, `replay.ts`, `matchRooms.ts`, `ballBroadcast.ts` and `index.ts` subscribe before reading the MongoDB watermark. Each socket tracks a cursor per match. Up to 128 live events wait during replay. Gaps and overflow use paged MongoDB reads. Leaving or disconnecting releases membership, and incomplete history interrupts the connection so clients can retry from their last received sequence.
 - `server/server.ts`, `server/src/config/redis.ts` and `server/src/services/{ballDistribution,ballPublisher,ballSubscriber,deliveryTransaction}.ts` connect separate publisher and subscriber clients to a database-specific channel. Only committed local events publish. Validated remote packets and local packets share the same ordered delivery path.
 - `server/tests/sockets.test.ts` paused replay and committed 132 additional balls, then verified sequences 1–133 exactly once. Two Socket.IO servers with isolated event buses and real Redis verified forwarding, duplicate suppression, subscriber reconnection, missing publications, reordered packets and room isolation. Type checks, production build and all 47 backend tests passed.
-- Redis Pub/Sub is transient. A missing final notification may wait for subscriber recovery or the 15-second MongoDB check for active matches. Clients still need their last processed sequence after disconnection. No Socket.IO Redis Adapter or frontend integration was added.
+- Redis Pub/Sub is transient. A missing final notification may wait for subscriber recovery or the 15-second MongoDB check for active matches. Clients still need their last processed sequence after disconnection.
 
 **Sequence synchronization and missed-ball replay completed**
 

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { createServer } from 'node:http';
 import { after, before, test, type TestContext } from 'node:test';
 import { randomUUID } from 'node:crypto';
 import jwt from 'jsonwebtoken';
@@ -38,16 +39,23 @@ after(async () => {
   await mongoose.disconnect();
 });
 
-async function setup(t: TestContext, bus = deliveryEvents) {
-  const server = app.listen(0, '127.0.0.1');
+async function setup(t: TestContext, bus = deliveryEvents, key?: string) {
+  const server = createServer(app);
   const io = attachSocketServer(server, bus);
+  const adapter = key ? await startBallDistribution(io, key, bus) : undefined;
   t.after(async () => {
     if (server.listening) await io.close();
+    await adapter?.stop();
+    if (adapter) {
+      assert.equal(adapter.publisher.isOpen, false);
+      assert.equal(adapter.subscriber.isOpen, false);
+    }
   });
+  server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const address = server.address();
   assert(address && typeof address !== 'string');
-  return { server, io, host: '127.0.0.1:' + address.port };
+  return { server, io, adapter, host: '127.0.0.1:' + address.port };
 }
 
 async function handshake(host: string, auth: object, query = '', listen?: (client: WebSocket) => void) {
@@ -128,7 +136,7 @@ async function watchMatch(host: string, matchId: string, token = fan.token) {
     client.send('422' + JSON.stringify(['match:join', { matchId }]));
     await ack;
   }
-  return { balls, flush };
+  return { balls, flush, client };
 }
 
 async function game() {
@@ -179,16 +187,29 @@ async function until(check: () => boolean) {
   }
 }
 
-test('Redis forwards across independent servers, deduplicates and restores a dropped subscription',
+test('adapter installation failure leaves the listener closed and no publisher attached',
+  { skip: !process.env.REDIS_URL, timeout: 12000 }, async t => {
+    const bus = new BallBus();
+    const server = createServer(app);
+    const io = attachSocketServer(server, bus);
+    t.after(async () => { await io.close(); });
+    const before = bus.listenerCount('committed');
+    t.mock.method(io, 'adapter', () => { throw new Error('Installation failed'); }, { times: 1 });
+    await assert.rejects(startBallDistribution(io, randomUUID(), bus), /Installation failed/);
+    assert.equal(server.listening, false);
+    assert.equal(bus.listenerCount('committed'), before);
+  });
+
+test('Redis adapter forwards across independent servers, deduplicates and restores a dropped subscription',
   { skip: !process.env.REDIS_URL, timeout: 18000 }, async t => {
     const channel = 'krikbuzz:test:' + randomUUID();
     const remote = new BallBus();
-    const a = startBallDistribution(channel);
-    const b = startBallDistribution(channel, remote);
-    t.after(() => { a.stop(); b.stop(); });
-    await Promise.all([a.ready, b.ready]);
-    const localServer = await setup(t);
-    const remoteServer = await setup(t, remote);
+    const localServer = await setup(t, deliveryEvents, channel);
+    const remoteServer = await setup(t, remote, channel);
+    const a = localServer.adapter;
+    const b = remoteServer.adapter;
+    assert(a && b);
+    assert.notEqual(a.publisher, a.subscriber);
     const { match, input } = await game();
     const local = await watchMatch(localServer.host, match.id);
     const viewer = await watchMatch(remoteServer.host, match.publicId);
@@ -198,7 +219,7 @@ test('Redis forwards across independent servers, deduplicates and restores a dro
     await persistDelivery(input, 'one');
     await until(() => viewer.balls.length === 1);
     assert.deepEqual(received, [1]);
-    await a.publisher.publish(channel, JSON.stringify(viewer.balls[0]));
+    localServer.io.serverSideEmit('match:committed', viewer.balls[0]);
     await until(() => received.length === 2);
     await viewer.flush();
     assert.equal(viewer.balls.length, 1);
@@ -213,13 +234,14 @@ test('Redis forwards across independent servers, deduplicates and restores a dro
     await persistDelivery(input, 'two');
     await until(() => viewer.balls.length === 2 && received.includes(2));
 
-    a.publisher.destroy();
+    await a.publisher.close();
     await persistDelivery(input, 'publisher-offline');
     await persistDelivery(input, 'later');
     await until(() => local.balls.length === 4);
     // A later packet triggers a MongoDB read for the missing sequence.
-    await b.publisher.publish(channel, JSON.stringify(local.balls[3]));
-    await b.publisher.publish(channel, JSON.stringify(local.balls[2]));
+    await a.publisher.connect();
+    localServer.io.serverSideEmit('match:committed', local.balls[3]);
+    localServer.io.serverSideEmit('match:committed', local.balls[2]);
     await until(() => viewer.balls.length === 4);
     await persistDelivery(input, 'missed-final-publication');
     remote.emit('resync');
@@ -227,6 +249,27 @@ test('Redis forwards across independent servers, deduplicates and restores a dro
     await Promise.all([local.flush(), viewer.flush(), outside.flush()]);
     assert.deepEqual(viewer.balls.map(ball => ball.seq), [1, 2, 3, 4, 5]);
     assert.deepEqual(viewer.balls, local.balls);
+    assert.deepEqual(outside.balls, []);
+    const room = localServer.io.in('match:' + match.id);
+    assert.equal((await room.fetchSockets()).length, 2);
+    await roomRequest(viewer.client, 'match:leave', { matchId: match.id });
+    assert.equal((await room.fetchSockets()).length, 1);
+    await persistDelivery(input, 'after-leave');
+    await until(() => received.includes(6));
+    await roomRequest(viewer.client, 'match:join', { matchId: match.publicId });
+    assert.equal(viewer.balls.length, 5);
+    const replayed = await replay(remoteServer.host, match.id, 4);
+    assert.deepEqual(replayed.balls.map(ball => ball.seq), [5, 6]);
+    await scheduleMatch(match._id);
+    const lease = await claimDueMatch(match._id, 'adapter-test');
+    assert(lease);
+    await runTick(lease);
+    await until(() => viewer.balls.length === 6 && local.balls.length === 7);
+    await Promise.all([local.flush(), viewer.flush(), outside.flush()]);
+    assert.equal(viewer.balls.at(-1)?.seq, 7);
+    assert.deepEqual(viewer.balls.at(-1), local.balls.at(-1));
+    assert.equal(viewer.balls.length, 6);
+    assert.equal(local.balls.length, 7);
     assert.deepEqual(outside.balls, []);
   });
 

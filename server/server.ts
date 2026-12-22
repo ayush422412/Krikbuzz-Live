@@ -1,4 +1,5 @@
 import app from './src/app.ts';
+import { createServer } from 'node:http';
 import { attachSocketServer } from './src/sockets/index.ts';
 import { logger } from './src/utils/logger.ts';
 import { connectDatabase } from './src/config/database.ts';
@@ -22,14 +23,14 @@ try {
       await delay(2000);
     }
   }
-  // MongoDB coordinates the simulator. Redis reconnects independently.
-  void connectRedis().catch(() => logger.warn('Redis unavailable'));
-
-  const server = app.listen(port);
+  const server = createServer(app);
   const io = attachSocketServer(server);
   const distribution = process.env.REDIS_URL
-    ? startBallDistribution('krikbuzz:balls:v1:' + mongoose.connection.name)
+    ? await startBallDistribution(io, 'krikbuzz:socket:v1:' + mongoose.connection.name)
     : undefined;
+  if (distribution) void connectRedis().catch(() => logger.warn('Redis cache unavailable'));
+  else logger.warn('REDIS_URL missing, socket broadcasts are local only');
+  server.listen(port);
   await once(server, 'listening');
   logger.info({ port }, 'Krikbuzz Live backend listening');
   const simulator = startSimulator();
@@ -37,7 +38,7 @@ try {
   async function shutdown() {
     // Socket.IO closes its clients and the shared HTTP listener.
     await Promise.all([io.close(), simulator.stop()]);
-    distribution?.stop();
+    await distribution?.stop();
     if (redisClient?.isOpen) redisClient.destroy();
     await mongoose.disconnect();
     logger.info('Backend stopped');
@@ -54,6 +55,6 @@ try {
   process.once('SIGINT', stop);
   process.once('SIGTERM', stop);
 } catch (error) {
-  logger.fatal('Backend startup failed: %s', error instanceof Error ? error.message : 'Unknown error');
+  logger.fatal({ type: error instanceof Error ? error.name : 'Unknown' }, 'Backend startup failed');
   process.exit(1);
 }
