@@ -5,7 +5,7 @@ const count = {
   type: Number, required: true, default: 0, min: 0, validate: Number.isSafeInteger,
 } as const;
 
-const extrasSchema = new mongoose.Schema({
+export const extrasSchema = new mongoose.Schema({
   wides: count,
   noBalls: count,
   byes: count,

@@ -8,6 +8,12 @@
 - Added `server/src/models/Innings.ts` with a required Match ObjectId, team identifiers (`teamA` and `teamB`), totals, extras and status. The unique match/innings index also supports lookups by match. Both models use timestamps and innings numbers 1–4.
 - Backend type checks and production compilation passed. Tests using the compiled models and an isolated MongoDB database verified defaults, timestamps, reference population, both indexes, multiple innings per match and 22 invalid cases. MongoDB rejected duplicate innings numbers within a match and accepted the same number across matches. The test database was removed.
 
+**Prompt 2 completed** – Delivery and prediction models
+
+- Added `server/src/models/Delivery.ts` and `Prediction.ts` as separate collections. Exported the existing extras schema from `Innings.ts` for reuse. Overs and ball positions start at 1. Wides and no-balls repeat the current ball position.
+- MongoDB enforces unique delivery sequences per match and one prediction per user, match, innings and over. New document saves reject sequences below an existing higher number. Concurrent sequence allocation and ordered writes remain future scoring work.
+- The backend type check and production build passed. Isolated MongoDB tests verified compiled imports, populated references, defaults, timestamps, totals, wickets, legality, 23 invalid documents, out-of-order inserts, both uniqueness constraints and all six compound indexes. The test database was removed.
+
 ## TypeScript migration completed
 
 Both apps use strict TypeScript with separate compiler settings. Node.js 24 runs the backend source in development and compiled ES modules in production.
