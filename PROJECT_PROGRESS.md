@@ -2,12 +2,19 @@
 
 ## Phase 5 – Real-time communication
 
+**WebSocket authentication and authorization completed**
+
+- `server/src/services/authService.ts` shares Bearer parsing, JWT verification and current account lookup with `server/src/middleware/authenticate.ts` and the Socket.IO middleware. HTTP authentication keeps its existing responses.
+- `server/src/sockets/authenticate.ts` and `server/src/sockets/index.ts` accept either an Authorization Bearer header or Socket.IO `auth.token` (JWT or Bearer value). The server stores only the current MongoDB ID and fan/admin role in `socket.data.user`. Invalid credentials return a generic Unauthorized connection error.
+- `server/tests/sockets.test.ts` covers both transports, changed roles, spoofed identity fields, missing or malformed credentials, invalid signatures, expired or incomplete claims, deleted accounts and connection lifecycle. Backend type checking, production build and all 38 tests passed, including six socket tests.
+- Authentication runs at handshake time. Existing connections do not automatically reflect later token expiry, account deletion or role changes. Application events and their permissions remain future work.
+
 **Socket.IO server foundation completed**
 
 - `server/server.ts` attaches Socket.IO at `/ws` on the existing Express listener. Shutdown closes active sockets and the shared HTTP listener while stopping the simulator.
 - `server/src/sockets/index.ts` defines typed sockets and logs connections and disconnections. `server/src/app.ts` and Socket.IO share the origin list in `server/src/config/origins.ts`. Updated `server/package.json` and `server/package-lock.json` for Socket.IO.
 - `server/tests/sockets.test.ts` verifies the WebSocket handshake, HTTP health on the same port, client disconnect, shutdown, custom path and origin rejection. Type checking and the production build passed. All 35 backend tests passed after starting local MongoDB and Redis.
-- No known foundation failures. Connections are unauthenticated and expose no application events. Rooms, broadcasting, Redis Pub/Sub, replay and custom reconnect handling remain pending.
+- Rooms, broadcasting, Redis Pub/Sub, replay and custom reconnect handling remain pending.
 
 ## Phase 3 – Match data
 

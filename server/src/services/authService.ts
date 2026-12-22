@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs';
 import type { z } from 'zod';
 import User from '../models/User.ts';
-import { signToken } from '../utils/jwt.ts';
+import { signToken, verifyToken } from '../utils/jwt.ts';
 import type { loginSchema, signupSchema } from '../validators/authValidator.ts';
 
 const rounds = 12;
@@ -18,6 +18,16 @@ export function publicUser(account: InstanceType<typeof User>) {
   const id = account._id.toString();
   const { name, email, role } = account;
   return { id, name, email, role };
+}
+
+export async function authenticateBearer(authorization: string | undefined) {
+  const token = /^Bearer +([^\s,]+)$/i.exec(authorization ?? '')?.[1];
+  const claims = token ? verifyToken(token) : undefined;
+  if (!claims) return null;
+
+  // A signed role can be outdated. Always use the current account.
+  const account = await User.findById(claims.sub).select('name email role');
+  return account ? publicUser(account) : null;
 }
 
 function authResponse(account: InstanceType<typeof User>) {
