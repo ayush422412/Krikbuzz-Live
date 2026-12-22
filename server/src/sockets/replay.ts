@@ -2,16 +2,13 @@ import type { Types } from 'mongoose';
 import { history, latestSequence, replayScore } from '../repositories/deliveryRepository.ts';
 import { resolveMatchId } from '../repositories/matchRepository.ts';
 import { historyQuery } from '../services/deliveryService.ts';
-import { ballPayload } from '../services/deliveryTransaction.ts';
+import { ballPayload, type CommittedBall } from '../services/deliveryTransaction.ts';
 import { matchIdentifier } from '../validators/matchValidator.ts';
-import { logger } from '../utils/logger.ts';
 import type { LiveSocket } from './index.ts';
-import { matchRoom } from './matchRooms.ts';
 
 export interface ReplayRequest {
   matchId: Types.ObjectId;
   since: number;
-  through: number;
 }
 
 export interface ReplayEvents {
@@ -33,9 +30,10 @@ export async function prepareReplay(socket: LiveSocket, next: (error?: Error) =>
   try {
     const match = await resolveMatchId(id.data);
     if (!match) return next(new Error('Match not found'));
-    const through = await latestSequence(match._id);
-    if (cursor.data.since > through) return next(new Error('Invalid replay request'));
-    socket.data.replay = { matchId: match._id, since: cursor.data.since, through };
+    if (cursor.data.since && cursor.data.since > await latestSequence(match._id)) {
+      return next(new Error('Invalid replay request'));
+    }
+    socket.data.replay = { matchId: match._id, since: cursor.data.since };
   } catch {
     return next(new Error('Replay unavailable'));
   }
@@ -56,42 +54,33 @@ function pageDrain(socket: LiveSocket) {
   });
 }
 
-export async function replayHistory(socket: LiveSocket) {
-  const request = socket.data.replay;
-  if (!request) return;
-  const { matchId, since, through } = request;
+export async function replayHistory(
+  socket: LiveSocket, { matchId, since }: ReplayRequest, through: number,
+  send: (ball: CommittedBall) => void, active: () => boolean,
+) {
   let cursor = since;
   let inningsId: string | undefined;
   let score: Awaited<ReturnType<typeof replayScore>> | undefined;
-  try {
-    while (socket.connected && cursor < through) {
-      const page = await history(matchId, cursor).where('seq').lte(through).limit(128);
-      if (!page.length) throw new Error('Incomplete match history');
-      for (const row of page) {
-        if (!socket.connected) return;
-        if (!Number.isSafeInteger(row.seq) || row.seq <= cursor) throw new Error('Invalid sequence');
-        if (!score || inningsId !== row.inningsId.toString()) {
-          score = await replayScore(matchId, row.inningsId, inningsId ? 0 : since);
-          inningsId = row.inningsId.toString();
-          if (!socket.connected) return;
-        }
-        score.totalRuns += row.totalRuns;
-        score.totalWickets += Number(row.wicket);
-        score.legalBalls += Number(row.isLegalDelivery);
-        const drained = row === page.at(-1) ? pageDrain(socket) : undefined;
-        socket.emit('ball', ballPayload(row, {
-          ...score, status: row.seq === score.finalSeq ? 'COMPLETED' : 'IN_PROGRESS',
-        }));
-        cursor = row.seq;
-        if (drained) await drained;
+  while (active() && cursor < through) {
+    const page = await history(matchId, cursor).where('seq').lte(through).limit(128);
+    if (!page.length) throw new Error('Incomplete match history');
+    for (const row of page) {
+      if (!active()) return;
+      if (!Number.isSafeInteger(row.seq) || row.seq !== cursor + 1) throw new Error('Invalid sequence');
+      if (!score || inningsId !== row.inningsId.toString()) {
+        score = await replayScore(matchId, row.inningsId, inningsId ? 0 : since);
+        inningsId = row.inningsId.toString();
+        if (!active()) return;
       }
+      score.totalRuns += row.totalRuns;
+      score.totalWickets += Number(row.wicket);
+      score.legalBalls += Number(row.isLegalDelivery);
+      const drained = row === page.at(-1) ? pageDrain(socket) : undefined;
+      send(ballPayload(row, {
+        ...score, status: row.seq === score.finalSeq ? 'COMPLETED' : 'IN_PROGRESS',
+      }));
+      cursor = row.seq;
+      if (drained) await drained;
     }
-    if (!socket.connected) return;
-    // Bounded history only. Commits between the cutoff and join are not buffered.
-    await socket.join(matchRoom(matchId.toString()));
-    socket.emit('replay:complete', { matchId: matchId.toString(), seq: cursor });
-  } catch {
-    logger.warn({ matchId, cursor }, 'Ball replay interrupted');
-    socket.disconnect(true);
   }
 }

@@ -1,20 +1,46 @@
-import { deliveryEvents, type CommittedBall } from '../services/deliveryTransaction.ts';
+import { Types } from 'mongoose';
+import { latestSequence } from '../repositories/deliveryRepository.ts';
+import type { BallBus, CommittedBall } from '../services/deliveryTransaction.ts';
+import { logger } from '../utils/logger.ts';
 import type { LiveServer } from './index.ts';
-import { matchRoom } from './matchRooms.ts';
+import { feedFor, matchRoom } from './matchFeed.ts';
 
 export interface BallEvents {
   ball: (payload: CommittedBall) => void;
 }
 
-export function registerBallBroadcast(io: LiveServer) {
-  const latest = new Map<string, number>();
-  function broadcast(ball: CommittedBall) {
-    const room = matchRoom(ball.matchId);
-    if (!io.sockets.adapter.rooms.has(room) || ball.seq <= (latest.get(room) ?? 0)) return;
-    latest.set(room, ball.seq);
-    io.to(room).emit('ball', ball);
+export function registerBallBroadcast(io: LiveServer, bus: BallBus) {
+  const rooms = io.sockets.adapter.rooms;
+  function notify(id: string, seq: number, ball?: CommittedBall) {
+    const members = rooms.get(matchRoom(id));
+    if (!members) return;
+    for (const member of members) {
+      const socket = io.sockets.sockets.get(member);
+      if (socket) feedFor(socket, id)?.receive(seq, ball);
+    }
   }
-  io.sockets.adapter.on('delete-room', (room: string) => latest.delete(room));
-  deliveryEvents.on('committed', broadcast);
-  io.httpServer.once('close', () => deliveryEvents.off('committed', broadcast));
+
+  function broadcast(ball: CommittedBall) {
+    notify(ball.matchId, ball.seq, ball);
+  }
+
+  const checking = new Set<string>();
+  function resync() {
+    for (const room of rooms.keys()) {
+      if (!room.startsWith('match:') || checking.has(room)) continue;
+      const id = room.slice(6);
+      checking.add(room);
+      void latestSequence(new Types.ObjectId(id)).then(seq => notify(id, seq))
+        .catch(() => logger.warn({ matchId: id }, 'Ball sequence check failed'))
+        .finally(() => checking.delete(room));
+    }
+  }
+  bus.on('committed', broadcast);
+  bus.on('received', broadcast);
+  bus.on('resync', resync);
+  io.httpServer.once('close', () => {
+    bus.off('committed', broadcast);
+    bus.off('received', broadcast);
+    bus.off('resync', resync);
+  });
 }

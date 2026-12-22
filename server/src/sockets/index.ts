@@ -5,7 +5,9 @@ import { logger } from '../utils/logger.ts';
 import { authenticateSocket, type SocketData } from './authenticate.ts';
 import { registerMatchRooms, type MatchRoomEvents } from './matchRooms.ts';
 import { registerBallBroadcast, type BallEvents } from './ballBroadcast.ts';
-import { prepareReplay, replayHistory, type ReplayEvents } from './replay.ts';
+import { prepareReplay, type ReplayEvents } from './replay.ts';
+import { startReplay } from './matchFeed.ts';
+import { deliveryEvents } from '../services/deliveryTransaction.ts';
 
 type ClientEvents = MatchRoomEvents;
 type ServerEvents = BallEvents & ReplayEvents;
@@ -14,13 +16,13 @@ export type LiveServer = Server<ClientEvents, ServerEvents, InterServerEvents, S
 export type LiveSocket = Socket<ClientEvents, ServerEvents, InterServerEvents, SocketData>;
 
 function handleConnection(socket: LiveSocket) {
-  registerMatchRooms(socket, replayHistory(socket));
+  registerMatchRooms(socket, startReplay(socket));
   const log = logger.child({ socketId: socket.id });
   log.info('Socket connected');
   socket.once('disconnect', reason => log.info({ reason }, 'Socket disconnected'));
 }
 
-export function attachSocketServer(server: HttpServer): LiveServer {
+export function attachSocketServer(server: HttpServer, bus = deliveryEvents): LiveServer {
   const io: LiveServer = new Server(server, {
     path: '/ws',
     serveClient: false,
@@ -31,7 +33,7 @@ export function attachSocketServer(server: HttpServer): LiveServer {
   });
   io.use(authenticateSocket);
   io.use(prepareReplay);
-  registerBallBroadcast(io);
+  registerBallBroadcast(io, bus);
   io.on('connection', handleConnection);
   return io;
 }

@@ -11,27 +11,32 @@
 
 ## Phase 5 – Real-time communication
 
+**Replay-to-live synchronization and Redis Pub/Sub completed**
+
+- `server/src/sockets/matchFeed.ts`, `replay.ts`, `matchRooms.ts`, `ballBroadcast.ts` and `index.ts` subscribe before reading the MongoDB watermark. Each socket tracks a cursor per match. Up to 128 live events wait during replay. Gaps and overflow use paged MongoDB reads. Leaving or disconnecting releases membership, and incomplete history interrupts the connection so clients can retry from their last received sequence.
+- `server/server.ts`, `server/src/config/redis.ts` and `server/src/services/{ballDistribution,ballPublisher,ballSubscriber,deliveryTransaction}.ts` connect separate publisher and subscriber clients to a database-specific channel. Only committed local events publish. Validated remote packets and local packets share the same ordered delivery path.
+- `server/tests/sockets.test.ts` paused replay and committed 132 additional balls, then verified sequences 1–133 exactly once. Two Socket.IO servers with isolated event buses and real Redis verified forwarding, duplicate suppression, subscriber reconnection, missing publications, reordered packets and room isolation. Type checks, production build and all 47 backend tests passed.
+- Redis Pub/Sub is transient. A missing final notification may wait for subscriber recovery or the 15-second MongoDB check for active matches. Clients still need their last processed sequence after disconnection. No Socket.IO Redis Adapter or frontend integration was added.
+
 **Sequence synchronization and missed-ball replay completed**
 
 - `server/src/sockets/replay.ts`, `authenticate.ts`, `index.ts` and `matchRooms.ts` support authenticated Socket.IO connections on `/ws?matchId=<id>&since=<seq>`. Either identifier works. Omitting since with a match starts at zero. Invalid, ambiguous or future cursors and unknown matches fail the handshake. Ordinary connections still support manual room joins.
 - `server/src/repositories/deliveryRepository.ts`, `server/src/services/deliveryService.ts` and `deliveryTransaction.ts` reuse the persisted sequence, ordered history query and shared ball payload. Replay reads 128 rows at a time, reconstructs historical innings totals and waits for the transport buffer to drain between pages. HTTP history still returns only `{ "balls": [...] }`.
 - Clients track the last contiguous sequence per match. Ignore older or equal sequences and request missing history on a gap. `replay:complete` reports the canonical matchId and final seq, including empty replays.
 - `server/tests/sockets.test.ts` verified live payload parity, zero, partial and current cursors, invalid requests, empty matches, ordered multi-page replay across innings and continuity after socket server restart and MongoDB reconnect. All 45 backend tests passed, including concurrent writes, duplicate and out-of-order suppression. Type checking and production build passed.
-- Replay stops at the sequence captured during the handshake. Deliveries committed before room entry but after that cutoff can be missed. A race-free handoff and cross-server messaging remain pending.
 
 **Real-time ball broadcasting completed**
 
 - `server/src/services/deliveryService.ts`, `server/src/services/deliveryTransaction.ts` and `server/src/simulator/tick.ts` share the scoring transaction. Each attempt stages only newly saved balls. The winning attempt publishes after commit, including the simulator lease check. Local writes for each match run in sequence.
 - `server/src/sockets/ballBroadcast.ts`, `index.ts` and `matchRooms.ts` send a typed `ball` event to the authenticated match room. It includes type, sequence, match and innings IDs, public delivery details and the resulting innings totals and status. Active rooms ignore repeated or older sequences.
 - `server/tests/sockets.test.ts` verified two fans, room isolation, concurrent ordering, duplicate suppression, simulator rollback and successful commit. Backend type checking, production build and all 43 tests passed, including 11 socket tests and the existing history and scoreboard checks.
-- Live delivery is best effort on the writing server. A disconnect or crash after commit can leave a viewer missing an event. MongoDB retains history. Cross-server distribution and reconnect synchronization remain pending.
 
 **Match room management completed**
 
 - `server/src/sockets/index.ts` registers handlers from `server/src/sockets/matchRooms.ts` after authentication. Fans and admins can send `match:join` or `match:leave` with `{ matchId }` and an optional acknowledgement. Successful replies include the canonical match ID and joined state.
 - The existing match validator and repository resolve public IDs and ObjectIds to one `match:<MongoDB ID>` room. Extra payload fields are rejected. Requests run in order per socket, repeated operations are idempotent and Socket.IO removes memberships on disconnect.
 - `server/tests/sockets.test.ts` covers aliases, missing matches, invalid identifiers, forged fields, rapid requests, shared and separate rooms, independent leave, disconnect cleanup and unauthorized handshakes. Type checking, production build and all 41 backend tests passed, including nine socket tests.
-- Membership is local to the connected socket and server instance. Broadcasting, cross-instance messaging, replay and reconnect synchronization remain pending.
+- Membership stays local to each instance. Redis delivers events to the servers that manage those memberships.
 
 **WebSocket authentication and authorization completed**
 

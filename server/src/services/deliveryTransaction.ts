@@ -34,7 +34,12 @@ export interface DeliveryTransaction {
   balls: CommittedBall[];
 }
 
-export const deliveryEvents = new EventEmitter<{ committed: [CommittedBall] }>();
+export class BallBus extends EventEmitter<{
+  committed: [CommittedBall];
+  received: [CommittedBall];
+  resync: [];
+}> {}
+export const deliveryEvents = new BallBus();
 const pending = new Map<string, Promise<void>>();
 
 // MongoDB orders writes. Keep local commit notifications in that same order even

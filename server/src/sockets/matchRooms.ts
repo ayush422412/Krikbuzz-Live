@@ -3,6 +3,7 @@ import { resolveMatchId } from '../repositories/matchRepository.ts';
 import { logger } from '../utils/logger.ts';
 import { matchIdentifier } from '../validators/matchValidator.ts';
 import type { LiveSocket } from './index.ts';
+import { joinFeed, matchRoom, removeFeed } from './matchFeed.ts';
 
 const request = z.strictObject({ matchId: matchIdentifier });
 type RoomRequest = z.infer<typeof request>;
@@ -16,10 +17,6 @@ export interface MatchRoomEvents {
   'match:leave': RoomHandler;
 }
 
-export function matchRoom(matchId: string) {
-  return 'match:' + matchId;
-}
-
 async function updateMembership(socket: LiveSocket, payload: unknown, join: boolean): Promise<RoomResult> {
   const parsed = request.safeParse(payload);
   if (!parsed.success) return { ok: false, error: 'INVALID_REQUEST' };
@@ -30,8 +27,11 @@ async function updateMembership(socket: LiveSocket, payload: unknown, join: bool
   const matchId = match._id.toHexString();
   const room = matchRoom(matchId);
   if (socket.rooms.has(room) !== join) {
-    if (join) await socket.join(room);
-    else await socket.leave(room);
+    if (join) await joinFeed(socket, match._id);
+    else {
+      removeFeed(socket, matchId);
+      await socket.leave(room);
+    }
   }
   return { ok: true, matchId, joined: join };
 }

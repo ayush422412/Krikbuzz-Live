@@ -11,7 +11,9 @@ import Match from '../src/models/Match.ts';
 import Innings from '../src/models/Innings.ts';
 import Delivery from '../src/models/Delivery.ts';
 import { persistDelivery } from '../src/services/deliveryService.ts';
-import { deliveryEvents, type CommittedBall } from '../src/services/deliveryTransaction.ts';
+import { BallBus, deliveryEvents, type CommittedBall } from '../src/services/deliveryTransaction.ts';
+import { startBallDistribution } from '../src/services/ballDistribution.ts';
+import { setTimeout as delay } from 'node:timers/promises';
 import { scheduleMatch, claimDueMatch } from '../src/simulator/coordination.ts';
 import { runTick } from '../src/simulator/tick.ts';
 import type { MatchRoomEvents } from '../src/sockets/matchRooms.ts';
@@ -36,9 +38,9 @@ after(async () => {
   await mongoose.disconnect();
 });
 
-async function setup(t: TestContext) {
+async function setup(t: TestContext, bus = deliveryEvents) {
   const server = app.listen(0, '127.0.0.1');
-  const io = attachSocketServer(server);
+  const io = attachSocketServer(server, bus);
   t.after(async () => {
     if (server.listening) await io.close();
   });
@@ -128,6 +130,105 @@ async function watchMatch(host: string, matchId: string, token = fan.token) {
   }
   return { balls, flush };
 }
+
+async function game() {
+  const match = await fixture();
+  const innings = await Innings.create({
+    matchId: match._id, inningsNumber: 1, battingTeam: 'teamA', bowlingTeam: 'teamB',
+  });
+  const input = { matchId: match.id, inningsId: innings.id,
+    striker: 'A', nonStriker: 'B', bowler: 'C', batRuns: 2 };
+  return { match, input };
+}
+
+test('live commits exceeding the replay buffer flush once in order before completion',
+  { timeout: 30000 }, async t => {
+    const { host } = await setup(t);
+    const { match, input } = await game();
+    await persistDelivery(input, 'before');
+    // Pause the first history page after the watermark has been captured.
+    const find = Delivery.find.bind(Delivery);
+    let resume!: () => void;
+    const gate = new Promise<void>(resolve => { resume = resolve; });
+    let started!: () => void;
+    const reading = new Promise<void>(resolve => { started = resolve; });
+    t.mock.method(Delivery, 'find', (filter: mongoose.QueryFilter<typeof Delivery>) =>
+      find(filter).pre(async () => { started(); await gate; }), { times: 1 });
+    const result = replay(host, match.id, 0);
+    await reading;
+    try {
+      const incoming = once(deliveryEvents, 'committed');
+      await persistDelivery(input, 'during');
+      await persistDelivery(input, 'also-during');
+      deliveryEvents.emit('received', (await incoming)[0]);
+      const wide = { ...input, batRuns: 0, extras: { wides: 1 } };
+      for (let i = 0; i < 130; i++) await persistDelivery(wide, 'wide-' + i);
+    } finally {
+      resume();
+    }
+    const { balls, completed } = await result;
+    assert.deepEqual(balls.map(ball => ball.seq), Array.from({ length: 133 }, (_, i) => i + 1));
+    assert.equal(completed.seq, 133);
+  });
+
+async function until(check: () => boolean) {
+  const deadline = Date.now() + 4000;
+  while (!check()) {
+    if (Date.now() > deadline) assert.fail('Timed out waiting for distributed delivery');
+    await delay(20);
+  }
+}
+
+test('Redis forwards across independent servers, deduplicates and restores a dropped subscription',
+  { skip: !process.env.REDIS_URL, timeout: 18000 }, async t => {
+    const channel = 'krikbuzz:test:' + randomUUID();
+    const remote = new BallBus();
+    const a = startBallDistribution(channel);
+    const b = startBallDistribution(channel, remote);
+    t.after(() => { a.stop(); b.stop(); });
+    await Promise.all([a.ready, b.ready]);
+    const localServer = await setup(t);
+    const remoteServer = await setup(t, remote);
+    const { match, input } = await game();
+    const local = await watchMatch(localServer.host, match.id);
+    const viewer = await watchMatch(remoteServer.host, match.publicId);
+    const outside = await watchMatch(remoteServer.host, (await fixture()).id);
+    const received: number[] = [];
+    remote.on('received', ball => received.push(ball.seq));
+    await persistDelivery(input, 'one');
+    await until(() => viewer.balls.length === 1);
+    assert.deepEqual(received, [1]);
+    await a.publisher.publish(channel, JSON.stringify(viewer.balls[0]));
+    await until(() => received.length === 2);
+    await viewer.flush();
+    assert.equal(viewer.balls.length, 1);
+
+    // Disconnect only the uniquely named subscriber owned by this test.
+    const clients = await a.publisher.clientList();
+    const sub = clients.find(c => c.name === b.name + '-subscriber');
+    assert(sub);
+    const restored = once(remote, 'resync');
+    await a.publisher.clientKill({ filter: 'ID', id: sub.id });
+    await restored;
+    await persistDelivery(input, 'two');
+    await until(() => viewer.balls.length === 2 && received.includes(2));
+
+    a.publisher.destroy();
+    await persistDelivery(input, 'publisher-offline');
+    await persistDelivery(input, 'later');
+    await until(() => local.balls.length === 4);
+    // A later packet triggers a MongoDB read for the missing sequence.
+    await b.publisher.publish(channel, JSON.stringify(local.balls[3]));
+    await b.publisher.publish(channel, JSON.stringify(local.balls[2]));
+    await until(() => viewer.balls.length === 4);
+    await persistDelivery(input, 'missed-final-publication');
+    remote.emit('resync');
+    await until(() => viewer.balls.length === 5);
+    await Promise.all([local.flush(), viewer.flush(), outside.flush()]);
+    assert.deepEqual(viewer.balls.map(ball => ball.seq), [1, 2, 3, 4, 5]);
+    assert.deepEqual(viewer.balls, local.balls);
+    assert.deepEqual(outside.balls, []);
+  });
 
 test('committed balls reach both fans in order, excluding retries and other rooms',
   { timeout: 12000 }, async t => {
