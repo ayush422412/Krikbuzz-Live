@@ -20,7 +20,11 @@ export async function connectRedis() {
     if (!redisClient) {
       redisClient = createClient({
         url,
-        socket: { connectTimeout: 5000, reconnectStrategy: false },
+        disableOfflineQueue: true,
+        socket: {
+          connectTimeout: 5000,
+          reconnectStrategy: retries => Math.min(5000, 250 * 2 ** Math.min(retries, 5)),
+        },
       });
       redisClient.on('ready', () => logger.info('Redis connected'));
       redisClient.on('error', (error) => {

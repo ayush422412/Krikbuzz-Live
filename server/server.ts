@@ -1,20 +1,51 @@
 import app from './src/app.ts';
 import { logger } from './src/utils/logger.ts';
 import { connectDatabase } from './src/config/database.ts';
-import { connectRedis } from './src/config/redis.ts';
+import { connectRedis, redisClient } from './src/config/redis.ts';
+import { startSimulator } from './src/simulator/lifecycle.ts';
+import { setTimeout as delay } from 'node:timers/promises';
+import { once } from 'node:events';
+import mongoose from 'mongoose';
 
 const port = process.env.PORT || 5000;
 
 try {
-  await connectDatabase();
-  await connectRedis();
+  if (!process.env.MONGODB_URI) throw new Error('MONGODB_URI is required');
+  while (true) {
+    try {
+      await connectDatabase();
+      break;
+    } catch {
+      logger.warn('MongoDB unavailable at startup, retrying in two seconds');
+      await delay(2000);
+    }
+  }
+  // MongoDB coordinates the simulator. Redis reconnects independently.
+  void connectRedis().catch(() => logger.warn('Redis unavailable'));
 
-  app.listen(port, () => {
-    logger.info({ port }, 'Krikbuzz Live backend listening');
-  }).on('error', (error: NodeJS.ErrnoException) => {
-    logger.fatal({ code: error.code }, 'HTTP startup failed');
-    process.exit(1);
-  });
+  const server = app.listen(port);
+  await once(server, 'listening');
+  logger.info({ port }, 'Krikbuzz Live backend listening');
+  const simulator = startSimulator();
+
+  async function shutdown() {
+    const closed = new Promise<void>(resolve => server.close(() => resolve()));
+    await Promise.all([closed, simulator.stop()]);
+    if (redisClient?.isOpen) redisClient.destroy();
+    await mongoose.disconnect();
+    logger.info('Backend stopped');
+  }
+  let stopping = false;
+  function stop() {
+    if (stopping) return;
+    stopping = true;
+    void shutdown().catch(() => {
+      logger.error('Backend shutdown failed');
+      process.exitCode = 1;
+    });
+  }
+  process.once('SIGINT', stop);
+  process.once('SIGTERM', stop);
 } catch (error) {
   logger.fatal('Backend startup failed: %s', error instanceof Error ? error.message : 'Unknown error');
   process.exit(1);

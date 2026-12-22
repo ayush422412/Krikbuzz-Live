@@ -2,6 +2,14 @@
 
 ## Phase 3 – Match data
 
+**Continuous demo simulator completed**
+
+- Backend startup starts or resumes the permanent `demo` T20 match. `server/src/simulator/` separates lifecycle, MongoDB coordination, generation, innings transitions and transactional delivery processing. A completed demo stays completed.
+- Fixed playing XIs and weighted outcomes produce dot balls, running runs, boundaries, extras and dismissals. The generator uses match ID, innings ID and sequence for reproducible retries. It rotates bowlers by over, respects free hits and uses the scoring engine's persisted batter positions.
+- A single work item per match stores the owner, generation, due time and expiry. Each tick renews the 2.6-second lease using MongoDB time. A conditional ownership check commits together with the delivery, sequence, score, chase target and any innings transition. Losing ownership rolls everything back. Shutdown waits for the active tick and releases only that worker's lease.
+- Healthy workers schedule the next ball 1.8 seconds after a tick. Database outages or slow transactions can delay play. Retries resume committed state without replaying missed time. Redis reconnects independently. MongoDB transactions remain required. The demo uses fictional players and weighted outcomes, not historical player statistics.
+- Strict backend type checks, production build and all 29 tests passed. `server/tests/simulator.test.ts` covers generation, cadence, competing workers, lease loss, shutdown, restart, scoring and completion. A compiled-server smoke test with Redis unavailable verified HTTP health, sequences 1–6 across two processes and shutdown release in an isolated database.
+
 **Delivery persistence and ball history completed**
 
 - The delivery service validates input, scores against the current innings and saves the ball, totals, batter positions and dismissed batters together. Call `persistDelivery(input, eventId)` with a stable match-scoped event ID. A retry returns the original receipt. Reusing the ID with different input fails.

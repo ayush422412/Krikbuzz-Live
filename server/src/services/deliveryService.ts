@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import type { ClientSession } from 'mongoose';
 import { z } from 'zod';
 import * as repository from '../repositories/deliveryRepository.ts';
 import { resolveMatchId } from '../repositories/matchRepository.ts';
@@ -7,14 +8,14 @@ import { deliveryInputSchema, type DeliveryInput } from '../scoring/validation.t
 import { isLegalDelivery } from '../scoring/calculations.ts';
 
 // Callers must reuse the same event ID on retry, including after a lost response.
-export async function persistDelivery(input: DeliveryInput, eventId: string) {
+export async function persistDelivery(input: DeliveryInput, eventId: string, transaction?: ClientSession) {
   const ball = deliveryInputSchema.parse(input);
   const key = z.string().trim().min(1).max(128).parse(eventId);
   const eventHash = createHash('sha256').update(JSON.stringify({
     ...ball, isLegalDelivery: isLegalDelivery(ball.extras),
   })).digest('hex');
 
-  return repository.transaction(async session => {
+  async function write(session: ClientSession) {
     const existing = await repository.findEvent(ball.matchId, key, session);
     if (existing) {
       if (existing.eventHash !== eventHash) throw new Error('Event ID already used for another delivery.');
@@ -47,7 +48,12 @@ export async function persistDelivery(input: DeliveryInput, eventId: string) {
     });
     await innings.save({ session });
     return { id: saved._id.toString(), seq };
-  });
+  }
+
+  // Simulator ticks commit the delivery, innings transition and lease together.
+  if (!transaction) return repository.transaction(write);
+  if (!transaction.inTransaction()) throw new Error('Expected an active delivery transaction.');
+  return write(transaction);
 }
 
 const historyQuery = z.strictObject({
