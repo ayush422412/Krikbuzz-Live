@@ -22,6 +22,13 @@
 - Backend type checks and production build passed. Five Node test cases ran against a disposable MongoDB database, covering model validation, authentication, role checks, match creation, lookups, filtering, pagination, scores, demo uniqueness and the exact health response. Run `npm --prefix server test` with local MongoDB or set `TEST_MONGODB_URI`.
 - This checkout had no Chat or Commentary models, prior test suite or seed script. Prompts 3 and 4 could not be verified here.
 
+**Scoring engine foundation completed**
+
+- Added `server/src/scoring/` with shared types, strict Zod input validation, delivery calculations, over positions and immutable innings updates. `models/Delivery.ts` reuses the dismissal list, total and legality rules.
+- `applyDelivery` takes a score snapshot, MongoDB IDs, players, bat runs and optional extras and dismissal details. It returns the delivery, updated score and current run rate without database writes. Extras use named counts so a no-ball can include byes or leg-byes.
+- Positions are one-based. Wides and no-balls repeat the current position. Run rate uses six balls per over and returns zero before the first legal ball.
+- Backend type checks and production build passed. All 12 tests passed, including seven new cases in `server/tests/scoring.test.ts` covering runs, extras, wickets, over boundaries, run rate and invalid input. No API contracts changed.
+
 ## TypeScript migration completed
 
 Both apps use strict TypeScript with separate compiler settings. Node.js 24 runs the backend source in development and compiled ES modules in production.

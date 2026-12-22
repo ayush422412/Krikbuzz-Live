@@ -1,11 +1,8 @@
 import mongoose, { Schema, type Types } from 'mongoose';
 import Innings, { extrasSchema } from './Innings.ts';
 import Match from './Match.ts';
-
-const dismissals = [
-  'BOWLED', 'CAUGHT', 'LBW', 'RUN_OUT', 'STUMPED', 'HIT_WICKET',
-  'HIT_BALL_TWICE', 'OBSTRUCTING_THE_FIELD', 'TIMED_OUT', 'RETIRED_OUT',
-] as const;
+import { dismissals } from '../scoring/types.ts';
+import { deliveryTotal, isLegalDelivery } from '../scoring/calculations.ts';
 
 export interface DeliveryData {
   matchId: Types.ObjectId;
@@ -58,13 +55,12 @@ deliverySchema.pre('validate', function () {
   }
 
   if (!this.extras) return;
-  const { wides, noBalls, byes, legByes, penaltyRuns } = this.extras;
-  const total = this.runs + wides + noBalls + byes + legByes + penaltyRuns;
+  const total = deliveryTotal(this.runs, this.extras);
   if (this.totalRuns === undefined) this.totalRuns = total;
   if (this.totalRuns !== total) this.invalidate('totalRuns', 'Total must equal bat runs plus extras.');
 
   // Wides and no-balls repeat the same 1–6 ball position.
-  const legal = wides === 0 && noBalls === 0;
+  const legal = isLegalDelivery(this.extras);
   if (this.isLegalDelivery === undefined) this.isLegalDelivery = legal;
   if (this.isLegalDelivery !== legal) this.invalidate('isLegalDelivery', 'Legality conflicts with extras.');
 });
