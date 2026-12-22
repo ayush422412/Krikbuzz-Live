@@ -55,3 +55,73 @@ button {
 button:hover {
   text-decoration: underline;
 }
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+}
+
+main { overflow-wrap: anywhere; }
+
+.auth {
+  background:
+    radial-gradient(ellipse 44% 76% at 50% 50%, transparent 97%, #ffffff38 97.2% 97.5%, transparent 97.7%),
+    repeating-linear-gradient(112deg, #ffffff04 0 6vw, #00000005 6vw 12vw),
+    #084b3d;
+  grid-template-columns: minmax(0, 28rem);
+  padding: 1.25rem;
+}
+
+.card {
+  width: 100%;
+  box-sizing: border-box;
+  text-align: left;
+  background: #fffefa;
+  border-radius: 1.25rem;
+  padding: clamp(1.4rem, 5vw, 2.75rem);
+  box-shadow: 0 24px 60px #00251e4d;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 1.2rem;
+  letter-spacing: -0.05em;
+  font-weight: 800;
+  margin-bottom: 1.75rem;
+}
+
+.brand .ball { width: 1.65rem; margin-right: 0.3rem; }
+.card h1 { font-size: clamp(1.55rem, 5vw, 2rem); letter-spacing: -0.04em; }
+.card p, .card footer, .card small { color: #50655f; font-weight: 400; }
+.card p { font-size: 0.95rem; margin: 0.35rem 0 1.5rem; }
+.card form, .card label { display: grid; gap: 1rem; }
+.card label { gap: 0.4rem; font-size: 0.9rem; font-weight: 600; }
+.card input {
+  min-width: 0;
+  padding: 0.78rem;
+  border-radius: 0.55rem;
+  border: 1px solid #aec4bb;
+  font: 400 1rem system-ui;
+  color: inherit;
+}
+
+.card :focus-visible { outline: 3px solid #10916e; outline-offset: 2px; }
+.card button {
+  margin-top: 0.4rem;
+  background: var(--accent);
+  color: white;
+  font-weight: 700;
+  padding: 0.85rem;
+  border: none;
+  border-radius: 0.55rem;
+}
+
+.card button:hover { background: #05543f; text-decoration: none; }
+.card button:disabled { cursor: wait; opacity: 0.75; }
+.card footer { text-align: center; margin-top: 1.4rem; font-size: 0.9rem; }
+.card a { color: var(--accent); font-weight: 700; }
+.card [role="alert"] { color: #aa2239; font-size: 0.95rem; }

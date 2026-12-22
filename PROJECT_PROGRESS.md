@@ -6,7 +6,7 @@ Both apps use strict TypeScript with separate compiler settings. Node.js 24 runs
 
 Both type checks and builds passed. Chrome verified the theme toggle and RTK Query middleware. The source and compiled servers connected to MongoDB and Redis and passed root, health, security header and error response checks. The User model and validation schemas also passed smoke tests.
 
-## Phase 2 – Authentication
+## Phase 2 – Authentication completed
 
 **Prompt 1 completed** – User model and authentication validation
 
@@ -40,7 +40,11 @@ Both type checks and builds passed. Chrome verified the theme toggle and RTK Que
 - Verified that public signup rejects a role field and creates fans only. Admin provisioning remains a trusted server-side operation with no public endpoint.
 - Both TypeScript checks and the backend build passed. Isolated API tests confirmed 401 without valid authentication, 403 for fans on the admin route, 200 for admins, and 200 for both roles on the profile route. Existing tokens reflected database promotions and demotions immediately on the next request.
 
-Frontend authentication is pending.
+**Prompt 6 completed** – Frontend authentication
+
+- Added React Router in the client package files. Updated `App.tsx` and `index.css`, and replaced the empty page and route placeholders with `pages/AuthPage.tsx` and `routes/ProtectedRoute.tsx`. The home page requires sign-in. Route guards support optional roles, while the server enforces permissions.
+- Added `features/auth/authApi.ts`, `authSlice.ts` and `session.ts`. Updated `app/store.ts` and `services/baseApi.ts` to send Bearer tokens from tab-scoped session storage. Redux holds the public profile and session status. Logout clears the token, profile and API cache.
+- Client and server type checks and builds passed. Chrome tests against Express and isolated MongoDB covered mobile signup, confirmation mismatch, duplicate email, valid and invalid login, protected and public redirects, refresh via `/api/auth/me`, fan and admin state, invalid tokens and logout. The test collection was removed.
 
 ## Phase 1 – Project Foundation completed
 
