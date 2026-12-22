@@ -2,19 +2,25 @@
 
 ## Phase 5 – Real-time communication
 
+**Match room management completed**
+
+- `server/src/sockets/index.ts` registers handlers from `server/src/sockets/matchRooms.ts` after authentication. Fans and admins can send `match:join` or `match:leave` with `{ matchId }` and an optional acknowledgement. Successful replies include the canonical match ID and joined state.
+- The existing match validator and repository resolve public IDs and ObjectIds to one `match:<MongoDB ID>` room. Extra payload fields are rejected. Requests run in order per socket, repeated operations are idempotent and Socket.IO removes memberships on disconnect.
+- `server/tests/sockets.test.ts` covers aliases, missing matches, invalid identifiers, forged fields, rapid requests, shared and separate rooms, independent leave, disconnect cleanup and unauthorized handshakes. Type checking, production build and all 41 backend tests passed, including nine socket tests.
+- Membership is local to the connected socket and server instance. Broadcasting, cross-instance messaging, replay and reconnect synchronization remain pending.
+
 **WebSocket authentication and authorization completed**
 
 - `server/src/services/authService.ts` shares Bearer parsing, JWT verification and current account lookup with `server/src/middleware/authenticate.ts` and the Socket.IO middleware. HTTP authentication keeps its existing responses.
 - `server/src/sockets/authenticate.ts` and `server/src/sockets/index.ts` accept either an Authorization Bearer header or Socket.IO `auth.token` (JWT or Bearer value). The server stores only the current MongoDB ID and fan/admin role in `socket.data.user`. Invalid credentials return a generic Unauthorized connection error.
 - `server/tests/sockets.test.ts` covers both transports, changed roles, spoofed identity fields, missing or malformed credentials, invalid signatures, expired or incomplete claims, deleted accounts and connection lifecycle. Backend type checking, production build and all 38 tests passed, including six socket tests.
-- Authentication runs at handshake time. Existing connections do not automatically reflect later token expiry, account deletion or role changes. Application events and their permissions remain future work.
+- Authentication runs at handshake time. Existing connections do not automatically reflect later token expiry, account deletion or role changes.
 
 **Socket.IO server foundation completed**
 
 - `server/server.ts` attaches Socket.IO at `/ws` on the existing Express listener. Shutdown closes active sockets and the shared HTTP listener while stopping the simulator.
 - `server/src/sockets/index.ts` defines typed sockets and logs connections and disconnections. `server/src/app.ts` and Socket.IO share the origin list in `server/src/config/origins.ts`. Updated `server/package.json` and `server/package-lock.json` for Socket.IO.
 - `server/tests/sockets.test.ts` verifies the WebSocket handshake, HTTP health on the same port, client disconnect, shutdown, custom path and origin rejection. Type checking and the production build passed. All 35 backend tests passed after starting local MongoDB and Redis.
-- Rooms, broadcasting, Redis Pub/Sub, replay and custom reconnect handling remain pending.
 
 ## Phase 3 – Match data
 

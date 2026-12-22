@@ -7,6 +7,8 @@ import mongoose from 'mongoose';
 import { connectTestDatabase } from './database.ts';
 import { registerUser } from '../src/services/authService.ts';
 import User from '../src/models/User.ts';
+import Match from '../src/models/Match.ts';
+import type { MatchRoomEvents } from '../src/sockets/matchRooms.ts';
 import { signToken } from '../src/utils/jwt.ts';
 import app from '../src/app.ts';
 import { attachSocketServer } from '../src/sockets/index.ts';
@@ -55,6 +57,87 @@ async function connect(host: string, auth: object = { token: fan.token }) {
   assert.match(packet, /^40\{/);
   return { client, id: JSON.parse(packet.slice(2)).sid as string };
 }
+
+function fixture() {
+  return Match.create({
+    title: 'Alpha vs Beta', format: 'T20', venue: 'Ground', startTime: new Date(),
+    teamA: { name: 'Alpha', code: 'AL' }, teamB: { name: 'Beta', code: 'BT' },
+  });
+}
+
+// Socket.IO EVENT with acknowledgement ID 1, followed by the matching ACK.
+async function roomRequest(client: WebSocket, event: keyof MatchRoomEvents, payload: unknown) {
+  const reply = once(client, 'message');
+  client.send('421' + JSON.stringify([event, payload]));
+  const [message] = await reply;
+  assert.match(message.data, /^431\[/);
+  return JSON.parse(message.data.slice(3))[0];
+}
+
+test('verified aliases join one room, duplicate requests and rapid leave preserve order',
+  { timeout: 8000 }, async t => {
+    const { host, io } = await setup(t);
+    const match = await fixture();
+    const { client, id } = await connect(host);
+    const rooms = io.sockets.adapter.rooms;
+    const key = 'match:' + match.id;
+    for (const matchId of [match.publicId, match.id]) {
+      assert.deepEqual(await roomRequest(client, 'match:join', { matchId }),
+        { ok: true, matchId: match.id, joined: true });
+    }
+    assert.deepEqual(io.sockets.sockets.get(id)?.rooms, new Set([id, key]));
+    for (const matchId of [match.id, match.publicId]) {
+      assert.deepEqual(await roomRequest(client, 'match:leave', { matchId }),
+        { ok: true, matchId: match.id, joined: false });
+    }
+    assert(!rooms.has(key));
+    client.send('42' + JSON.stringify(['match:join', { matchId: match.publicId }]));
+    await roomRequest(client, 'match:leave', { matchId: match.id });
+    assert(!rooms.has(key));
+    client.close();
+  });
+
+test('missing matches, invalid IDs and client room or identity overrides are rejected',
+  { timeout: 8000 }, async t => {
+    const { host, io } = await setup(t);
+    const { client, id } = await connect(host);
+    const matchId = (await fixture()).publicId;
+    for (const payload of [null, {}, { matchId: 1 }, { matchId: 'match:demo' },
+      { matchId, room: id }, { matchId, role: 'admin' }, { matchId, userId: id }]) {
+      assert.deepEqual(await roomRequest(client, 'match:join', payload),
+        { ok: false, error: 'INVALID_REQUEST' });
+    }
+    for (const missing of ['unknown', new mongoose.Types.ObjectId().toString()]) {
+      assert.deepEqual(await roomRequest(client, 'match:join', { matchId: missing }),
+        { ok: false, error: 'MATCH_NOT_FOUND' });
+    }
+    assert.deepEqual(io.sockets.sockets.get(id)?.rooms, new Set([id]));
+    client.close();
+  });
+
+test('two users can share a match, leave independently and clean up on disconnect',
+  { timeout: 10000 }, async t => {
+    const { host, io } = await setup(t);
+    const other = await registerUser({ name: 'Other', email: 'other@example.org', password: randomUUID() });
+    const a = await connect(host);
+    const b = await connect(host, { token: other.token });
+    const first = await fixture();
+    const second = await fixture();
+    const rooms = io.sockets.adapter.rooms;
+    await roomRequest(a.client, 'match:join', { matchId: first.id });
+    await roomRequest(b.client, 'match:join', { matchId: first.publicId });
+    assert.deepEqual(rooms.get('match:' + first.id), new Set([a.id, b.id]));
+    await roomRequest(b.client, 'match:join', { matchId: second.id });
+    await roomRequest(b.client, 'match:leave', { matchId: first.id });
+    assert.deepEqual(rooms.get('match:' + first.id), new Set([a.id]));
+    assert.deepEqual(rooms.get('match:' + second.id), new Set([b.id]));
+    const disconnected = once(io.sockets.sockets.get(b.id)!, 'disconnect');
+    b.client.close();
+    await disconnected;
+    assert(!rooms.has('match:' + second.id));
+    assert.deepEqual(rooms.get('match:' + first.id), new Set([a.id]));
+    a.client.close();
+  });
 
 test('only the database supplies the socket identity and current role', { timeout: 5000 }, async t => {
   const { host, io } = await setup(t);

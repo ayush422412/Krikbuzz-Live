@@ -3,15 +3,16 @@ import { Server, type Socket } from 'socket.io';
 import { origins } from '../config/origins.ts';
 import { logger } from '../utils/logger.ts';
 import { authenticateSocket, type SocketData } from './authenticate.ts';
+import { registerMatchRooms, type MatchRoomEvents } from './matchRooms.ts';
 
-// No application events are defined yet.
-type ClientEvents = Record<never, never>;
+type ClientEvents = MatchRoomEvents;
 type ServerEvents = Record<never, never>;
 type InterServerEvents = Record<never, never>;
 export type LiveServer = Server<ClientEvents, ServerEvents, InterServerEvents, SocketData>;
 export type LiveSocket = Socket<ClientEvents, ServerEvents, InterServerEvents, SocketData>;
 
 function handleConnection(socket: LiveSocket) {
+  registerMatchRooms(socket);
   const log = logger.child({ socketId: socket.id });
   log.info('Socket connected');
   socket.once('disconnect', reason => log.info({ reason }, 'Socket disconnected'));
