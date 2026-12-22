@@ -1,5 +1,13 @@
 # Krikbuzz Live
 
+## Phase 3 – Match data
+
+**Prompt 1 completed** – Match and innings models
+
+- Added `server/src/models/Match.ts` with team details, format, status, venue, schedule, current innings and a compound status/start-time index.
+- Added `server/src/models/Innings.ts` with a required Match ObjectId, team identifiers (`teamA` and `teamB`), totals, extras and status. The unique match/innings index also supports lookups by match. Both models use timestamps and innings numbers 1–4.
+- Backend type checks and production compilation passed. Tests using the compiled models and an isolated MongoDB database verified defaults, timestamps, reference population, both indexes, multiple innings per match and 22 invalid cases. MongoDB rejected duplicate innings numbers within a match and accepted the same number across matches. The test database was removed.
+
 ## TypeScript migration completed
 
 Both apps use strict TypeScript with separate compiler settings. Node.js 24 runs the backend source in development and compiled ES modules in production.
