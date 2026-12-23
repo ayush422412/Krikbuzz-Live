@@ -18,6 +18,8 @@ export interface ReplayEvents {
 export async function prepareReplay(socket: LiveSocket, next: (error?: Error) => void) {
   // Engine.IO normalizes duplicate keys. Check the original query for ambiguity.
   const query = new URLSearchParams(socket.handshake.url.split('?').slice(1).join('?'));
+  socket.handshake.query = {};
+  socket.handshake.url = '/ws';
   if (!query.has('matchId') && !query.has('since')) return next();
   if (query.getAll('matchId').length !== 1 || query.getAll('since').length > 1) {
     return next(new Error('Invalid replay request'));
@@ -62,7 +64,7 @@ export async function replayHistory(
   let inningsId: string | undefined;
   let score: Awaited<ReturnType<typeof replayScore>> | undefined;
   while (active() && cursor < through) {
-    const page = await history(matchId, cursor).where('seq').lte(through).limit(128);
+    const page = await history(matchId, cursor).where('seq').lte(through).limit(128).maxTimeMS(5000);
     if (!page.length) throw new Error('Incomplete match history');
     for (const row of page) {
       if (!active()) return;

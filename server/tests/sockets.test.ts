@@ -209,6 +209,10 @@ test('Redis adapter forwards across independent servers, deduplicates and restor
     const a = localServer.adapter;
     const b = remoteServer.adapter;
     assert(a && b);
+    app.locals.realtimeAvailable = a.available;
+    t.after(() => { delete app.locals.realtimeAvailable; });
+    const health = () => fetch('http://' + localServer.host + '/api/health/realtime');
+    assert.equal((await health()).status, 200);
     assert.notEqual(a.publisher, a.subscriber);
     const { match, input } = await game();
     const local = await watchMatch(localServer.host, match.id);
@@ -235,11 +239,16 @@ test('Redis adapter forwards across independent servers, deduplicates and restor
     await until(() => viewer.balls.length === 2 && received.includes(2));
 
     await a.publisher.close();
+    const degraded = await health();
+    assert.equal(degraded.status, 503);
+    assert.deepEqual(await degraded.json(), { status: 'degraded' });
     await persistDelivery(input, 'publisher-offline');
     await persistDelivery(input, 'later');
     await until(() => local.balls.length === 4);
     // A later packet triggers a MongoDB read for the missing sequence.
     await a.publisher.connect();
+    assert.equal((await health()).status, 200);
+    assert.equal(remote.listenerCount('received'), 2);
     localServer.io.serverSideEmit('match:committed', local.balls[3]);
     localServer.io.serverSideEmit('match:committed', local.balls[2]);
     await until(() => viewer.balls.length === 4);
@@ -251,7 +260,12 @@ test('Redis adapter forwards across independent servers, deduplicates and restor
     assert.deepEqual(viewer.balls, local.balls);
     assert.deepEqual(outside.balls, []);
     const room = localServer.io.in('match:' + match.id);
-    assert.equal((await room.fetchSockets()).length, 2);
+    const members = await room.fetchSockets();
+    assert.equal(members.length, 2);
+    for (const member of members) {
+      assert.deepEqual(member.handshake.auth, {});
+      assert.equal(member.handshake.headers.authorization, undefined);
+    }
     await roomRequest(viewer.client, 'match:leave', { matchId: match.id });
     assert.equal((await room.fetchSockets()).length, 1);
     await persistDelivery(input, 'after-leave');
@@ -503,6 +517,103 @@ test('missing, malformed, forged, expired, incomplete and deleted identities fai
     }
     assert.equal(connections, 0);
     assert.equal(io.sockets.sockets.size, 0);
+  });
+
+test('a deleted account cannot join another room on its existing connection', { timeout: 5000 }, async t => {
+  const { host, io } = await setup(t);
+  const user = await registerUser({ name: 'Removed', email: 'removed@example.org', password: randomUUID() });
+  const { client } = await connect(host, { token: user.token });
+  const match = await fixture();
+  await User.deleteOne({ _id: user.user.id });
+  const closed = once(client, 'close');
+  client.send('42' + JSON.stringify(['match:join', { matchId: match.id }]));
+  await closed;
+  assert(!io.sockets.adapter.rooms.has('match:' + match.id));
+});
+
+test('open sockets lose access when their JWT expires', { timeout: 5000 }, async t => {
+  const { host, io } = await setup(t);
+  const token = jwt.sign({ sub: fan.user.id, role: 'fan' }, secret, { expiresIn: 2 });
+  const { client, id } = await connect(host, { token });
+  await once(client, 'close');
+  assert(!io.sockets.sockets.has(id));
+});
+
+test('unsupported events and extra arguments cannot join rooms, and excessive requests disconnect',
+  { timeout: 5000 }, async t => {
+    const { host, io } = await setup(t);
+    const { client, id } = await connect(host);
+    const matchId = (await fixture()).id;
+    client.send('42' + JSON.stringify(['match:committed', { matchId, seq: 1 }]));
+    client.send('42' + JSON.stringify(['match:join', { matchId }, 'extra']));
+    await roomRequest(client, 'match:join', { matchId: 'unknown' });
+    assert.deepEqual(io.sockets.sockets.get(id)?.rooms, new Set([id]));
+    const closed = once(client, 'close');
+    for (let i = 0; i < 31; i++) client.send('42' + JSON.stringify(['match:join', { matchId }]));
+    await closed;
+    assert(!io.sockets.adapter.rooms.has('match:' + matchId));
+  });
+
+test('oversized messages are dropped before room processing', { timeout: 5000 }, async t => {
+  const { host, io } = await setup(t);
+  const { client, id } = await connect(host);
+  const closed = once(client, 'close');
+  client.send('42' + JSON.stringify(['match:join', { matchId: 'x'.repeat(8192) }]));
+  await closed;
+  await until(() => !io.sockets.sockets.has(id));
+});
+
+test('connection limit uses the peer address even with changing forwarded headers',
+  { timeout: 10000 }, async t => {
+    const { host } = await setup(t);
+    const url = 'http://' + host + '/ws/?EIO=4&transport=polling';
+    for (let i = 0; i < 60; i++) {
+      const opened = await fetch(url);
+      assert.equal(opened.status, 200);
+      const sid = JSON.parse((await opened.text()).slice(1)).sid;
+      await fetch(url + '&sid=' + sid, { method: 'POST', body: '1' });
+    }
+    const denied = await fetch(url, { headers: { 'X-Forwarded-For': '192.0.2.1' } });
+    assert.equal(denied.status, 403);
+  });
+
+test('a polling client that stops reading cannot buffer unlimited updates', { timeout: 5000 }, async t => {
+  const { host, io } = await setup(t);
+  const url = 'http://' + host + '/ws/?EIO=4&transport=polling';
+  const open = await (await fetch(url)).text();
+  const session = url + '&sid=' + JSON.parse(open.slice(1)).sid;
+  await fetch(session, { method: 'POST', body: '40' + JSON.stringify({ token: fan.token }) });
+  const packet = await (await fetch(session)).text();
+  const socket = io.sockets.sockets.get(JSON.parse(packet.slice(2)).sid);
+  assert(socket);
+  const disconnected = once(socket, 'disconnect');
+  for (let seq = 1; seq <= 257; seq++) socket.emit('replay:complete', { matchId: 'demo', seq });
+  await disconnected;
+  assert.equal(io.sockets.sockets.size, 0);
+});
+
+test('interrupting replay removes membership and a fresh connection recovers history',
+  { timeout: 8000 }, async t => {
+    const { host, io } = await setup(t);
+    const { match, input } = await game();
+    await persistDelivery(input, 'before-interruption');
+    const find = Delivery.find.bind(Delivery);
+    let resume!: () => void;
+    const gate = new Promise<void>(resolve => { resume = resolve; });
+    let started!: () => void;
+    const reading = new Promise<void>(resolve => { started = resolve; });
+    t.mock.method(Delivery, 'find', (filter: mongoose.QueryFilter<typeof Delivery>) =>
+      find(filter).pre(async () => { started(); await gate; }), { times: 1 });
+    const { client } = await handshake(host, { token: fan.token }, '&matchId=' + match.id + '&since=0');
+    await reading;
+    try {
+      client.close();
+      await until(() => !io.sockets.adapter.rooms.has('match:' + match.id));
+    } finally {
+      resume();
+    }
+    const recovered = await replay(host, match.id, 0);
+    assert.deepEqual(recovered.balls.map(ball => ball.seq), [1]);
   });
 
 test('Socket.IO shares the HTTP port and handles a client disconnect', { timeout: 5000 }, async t => {

@@ -29,18 +29,26 @@ try {
     ? await startBallDistribution(io, 'krikbuzz:socket:v1:' + mongoose.connection.name)
     : undefined;
   if (distribution) void connectRedis().catch(() => logger.warn('Redis cache unavailable'));
-  else logger.warn('REDIS_URL missing, socket broadcasts are local only');
+  else logger.warn('Real-time service degraded, socket broadcasts are local only');
+  app.locals.realtimeAvailable = distribution?.available;
   server.listen(port);
   await once(server, 'listening');
   logger.info({ port }, 'Krikbuzz Live backend listening');
   const simulator = startSimulator();
 
   async function shutdown() {
+    app.locals.realtimeAvailable = undefined;
+    const deadline = setTimeout(() => {
+      logger.warn('Shutdown deadline reached, closing remaining connections');
+      server.closeAllConnections();
+      process.exit(1);
+    }, 20000).unref();
     // Socket.IO closes its clients and the shared HTTP listener.
     await Promise.all([io.close(), simulator.stop()]);
     await distribution?.stop();
     if (redisClient?.isOpen) redisClient.destroy();
     await mongoose.disconnect();
+    clearTimeout(deadline);
     logger.info('Backend stopped');
   }
   let stopping = false;

@@ -5,7 +5,8 @@ import type { LiveServer } from './index.ts';
 
 // The adapter issues Redis commands without awaiting their promises. Track
 // subscription setup explicitly and handle rejected writes during an outage.
-export async function installAdapter(io: LiveServer, key: string, pub: Client, sub: Client) {
+export async function installAdapter(io: LiveServer, key: string, pub: Client, sub: Client,
+  reportPublish: (healthy: boolean) => void) {
   const subscriptions: Promise<void>[] = [];
   const closing: Promise<void>[] = [];
   const onClose = (work: Promise<void>) => closing.push(work.catch(() => {
@@ -16,9 +17,12 @@ export async function installAdapter(io: LiveServer, key: string, pub: Client, s
     pSubscribe: pub.pSubscribe.bind(pub), sSubscribe: pub.sSubscribe.bind(pub),
     sendCommand: pub.sendCommand.bind(pub),
     publish(channel: string, packet: string | Buffer) {
-      if (!pub.isReady) return;
+      if (!pub.isReady) return reportPublish(false);
       void pub.withCommandOptions({ timeout: 1500, rejectInFlight: true })
-        .publish(channel, packet).catch(() => logger.warn('Redis adapter publish failed'));
+        .publish(channel, packet).then(() => reportPublish(true), () => {
+          reportPublish(false);
+          logger.warn('Redis adapter publish failed');
+        });
     },
   };
   const subscriber = {

@@ -12,6 +12,14 @@ export async function startBallDistribution(io: LiveServer, key: string, bus = d
   const name = 'krikbuzz-' + randomUUID();
   const publisher = createRedisClient(name + '-publisher');
   const subscriber = createRedisClient(name + '-subscriber');
+  let publishing = true;
+  let stopped = false;
+  function available() {
+    return !stopped && publisher.isReady && subscriber.isReady && publishing;
+  }
+  function reportPublish(success: boolean) {
+    publishing = success;
+  }
   function closeClients() {
     if (subscriber.isOpen) subscriber.destroy();
     if (publisher.isOpen) publisher.destroy();
@@ -23,7 +31,9 @@ export async function startBallDistribution(io: LiveServer, key: string, bus = d
       timeout = setTimeout(() => reject(new Error('Adapter startup timed out')), 10000);
     });
     await Promise.race([Promise.all([publisher.connect(), subscriber.connect()]), deadline]);
-    waitForUnsubscribe = await Promise.race([installAdapter(io, key, publisher, subscriber), deadline]);
+    waitForUnsubscribe = await Promise.race([
+      installAdapter(io, key, publisher, subscriber, reportPublish), deadline,
+    ]);
   } catch (error) {
     closeClients();
     logger.error('Socket.IO Redis adapter initialization failed, server will not listen');
@@ -35,9 +45,10 @@ export async function startBallDistribution(io: LiveServer, key: string, bus = d
   const unsubscribe = subscribeBalls(io, bus);
   logger.info('Socket.IO Redis adapter ready');
   for (const client of [publisher, subscriber]) {
-    client.on('reconnecting', () => logger.warn('Socket.IO Redis adapter reconnecting'));
+    client.on('reconnecting', () => logger.warn('Real-time service degraded, reconnecting Redis adapter'));
     client.on('ready', () => {
-      if (!publisher.isReady || !subscriber.isReady) return;
+      if (stopped || !publisher.isReady || !subscriber.isReady) return;
+      publishing = true;
       logger.info('Socket.IO Redis adapter reconnected');
       bus.emit('resync');
     });
@@ -46,8 +57,10 @@ export async function startBallDistribution(io: LiveServer, key: string, bus = d
   const timer = setInterval(() => bus.emit('resync'), 15000);
   timer.unref();
   return {
-    publisher, subscriber, name,
+    publisher, subscriber, name, available,
     async stop() {
+      if (stopped) return;
+      stopped = true;
       clearInterval(timer);
       detach();
       unsubscribe();

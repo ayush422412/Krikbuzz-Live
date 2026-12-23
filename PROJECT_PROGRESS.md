@@ -11,6 +11,15 @@
 
 ## Phase 5 – Real-time communication
 
+**WebSocket security and failure recovery**
+
+- `server/src/services/authService.ts` and `server/src/sockets/authenticate.ts` use the same JWT checks for HTTP and sockets. Connections close when tokens expire. The server clears credentials from the handshake before other servers can inspect room members.
+- `server/src/sockets/index.ts`, `limits.ts` and `matchRooms.ts` accept only join and leave requests. Each join checks the current MongoDB account and match. Each server allows 60 connection attempts per peer IP per minute. A socket can send 30 events per 10 seconds, queue 16 room requests and join eight matches. Incoming messages are limited to 8 KiB.
+- `server/src/sockets/replay.ts` limits each history page query to five seconds. A socket with more than 256 queued packets or a stalled queue for 10 seconds is closed. A viewer can reconnect with the last sequence received.
+- `server/server.ts`, `server/src/controllers/root.ts`, `server/src/routes/root.ts`, `server/src/services/ballDistribution.ts` and `server/src/sockets/redisAdapter.ts` report distributed service health at `GET /api/health/realtime`. It returns 503 when degraded and 200 when available. The existing process health response stays unchanged. Shutdown has a 20-second deadline.
+- `server/tests/sockets.test.ts` covers JWT errors and expiry, account deletion, invalid events, size and rate limits, stalled clients, interrupted replay, shutdown and two-server Redis recovery without duplicate balls. Backend type checking, production build and all 55 tests passed.
+- Limits are local to each server. Users sharing a proxy can share an IP limit. Account changes are checked at the next join or login, so deletion alone does not immediately remove an existing viewer. The new health check reports adapter state and publish failures, not delivery to individual viewers.
+
 **Distributed Socket.IO rooms completed**
 
 - Added `@socket.io/redis-adapter` in `server/package.json` and `server/package-lock.json`. Updated `server/server.ts`, `server/src/sockets/redisAdapter.ts` and `server/src/services/ballDistribution.ts`. The server waits for both Redis connections and adapter subscriptions before listening. Shutdown closes Socket.IO before releasing the two Redis clients.
@@ -50,7 +59,6 @@
 - `server/src/services/authService.ts` shares Bearer parsing, JWT verification and current account lookup with `server/src/middleware/authenticate.ts` and the Socket.IO middleware. HTTP authentication keeps its existing responses.
 - `server/src/sockets/authenticate.ts` and `server/src/sockets/index.ts` accept either an Authorization Bearer header or Socket.IO `auth.token` (JWT or Bearer value). The server stores only the current MongoDB ID and fan/admin role in `socket.data.user`. Invalid credentials return a generic Unauthorized connection error.
 - `server/tests/sockets.test.ts` covers both transports, changed roles, spoofed identity fields, missing or malformed credentials, invalid signatures, expired or incomplete claims, deleted accounts and connection lifecycle. Backend type checking, production build and all 38 tests passed, including six socket tests.
-- Authentication runs at handshake time. Existing connections do not automatically reflect later token expiry, account deletion or role changes.
 
 **Socket.IO server foundation completed**
 

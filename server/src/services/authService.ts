@@ -21,12 +21,21 @@ export function publicUser(account: InstanceType<typeof User>) {
 }
 
 export async function authenticateBearer(authorization: string | undefined) {
+  return (await bearerSession(authorization))?.user ?? null;
+}
+
+export async function bearerSession(authorization: string | undefined) {
   const token = /^Bearer +([^\s,]+)$/i.exec(authorization ?? '')?.[1];
   const claims = token ? verifyToken(token) : undefined;
   if (!claims) return null;
 
   // A signed role can be outdated. Always use the current account.
-  const account = await User.findById(claims.sub).select('name email role');
+  const user = await currentUser(claims.sub);
+  return user ? { user, expiresAt: claims.exp * 1000 } : null;
+}
+
+export async function currentUser(id: string) {
+  const account = await User.findById(id).select('name email role');
   return account ? publicUser(account) : null;
 }
 

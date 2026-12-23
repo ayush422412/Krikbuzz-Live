@@ -7,6 +7,7 @@ import { registerMatchRooms, type MatchRoomEvents } from './matchRooms.ts';
 import { registerBallBroadcast, type BallEvents } from './ballBroadcast.ts';
 import { prepareReplay, type ReplayEvents } from './replay.ts';
 import { startReplay } from './matchFeed.ts';
+import { attemptLimit, protectSocket } from './limits.ts';
 import { deliveryEvents, type CommittedBall } from '../services/deliveryTransaction.ts';
 
 type ClientEvents = MatchRoomEvents;
@@ -18,6 +19,8 @@ export type LiveServer = Server<ClientEvents, ServerEvents, InterServerEvents, S
 export type LiveSocket = Socket<ClientEvents, ServerEvents, InterServerEvents, SocketData>;
 
 function handleConnection(socket: LiveSocket) {
+  protectSocket(socket);
+  if (!socket.connected) return;
   registerMatchRooms(socket, startReplay(socket));
   const log = logger.child({ socketId: socket.id });
   log.info('Socket connected');
@@ -25,15 +28,23 @@ function handleConnection(socket: LiveSocket) {
 }
 
 export function attachSocketServer(server: HttpServer, bus = deliveryEvents): LiveServer {
+  const allowConnection = attemptLimit(60, 60000);
+  const allowHandshake = attemptLimit(60, 60000);
   const io: LiveServer = new Server(server, {
     path: '/ws',
+    maxHttpBufferSize: 8192,
+    connectTimeout: 10000,
     serveClient: false,
     cors: { origin: origins },
-    allowRequest({ headers }, accept) {
-      accept(null, !headers.origin || origins.includes(headers.origin));
+    allowRequest({ headers, socket }, accept) {
+      accept(null, (!headers.origin || origins.includes(headers.origin)) &&
+        allowConnection(socket.remoteAddress ?? 'unknown'));
     },
   });
-  io.use(authenticateSocket);
+  io.use((socket, next) => {
+    if (!allowHandshake(socket.handshake.address)) return next(new Error('Too many attempts'));
+    return authenticateSocket(socket, next);
+  });
   io.use(prepareReplay);
   registerBallBroadcast(io, bus);
   io.on('connection', handleConnection);
