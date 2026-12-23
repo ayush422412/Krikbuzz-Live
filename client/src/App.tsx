@@ -10,7 +10,7 @@ import AuthPage from './pages/AuthPage';
 import ProtectedRoute from './routes/ProtectedRoute';
 
 export default function App() {
-  const { status, user } = useSelector((state: RootState) => state.auth);
+  const { status } = useSelector((state: RootState) => state.auth);
   const dispatch = useDispatch<AppDispatch>();
   const checking = status === 'checking';
   const { data, error, isFetching, refetch } = useCurrentUserQuery(undefined, { skip: !checking });
@@ -38,15 +38,15 @@ export default function App() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route element={<ProtectedRoute />}>
+        <Route element={<ProtectedRoute roles={['fan', 'admin']} />}>
           <Route element={<AppLayout />}>
             <Route index element={<Home />} />
             <Route path="matches" element={<Matches />} />
             <Route path="leaderboard" element={<Leaderboard />} />
           </Route>
         </Route>
-        <Route path="/login" element={user ? <Navigate to="/" replace /> : <AuthPage key="login" />} />
-        <Route path="/signup" element={user ? <Navigate to="/" replace /> : <AuthPage key="signup" signup />} />
+        <Route path="/login" element={<AuthPage key="login" />} />
+        <Route path="/signup" element={<AuthPage key="signup" signup />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>

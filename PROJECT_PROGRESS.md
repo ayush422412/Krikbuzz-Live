@@ -2,6 +2,12 @@
 
 ## Phase 6 – Frontend
 
+**Prompt 2 – Authentication and protected routes completed**
+
+- Updated `client/src/App.tsx`, `routes/ProtectedRoute.tsx` and `pages/AuthPage.tsx` to allow fans and admins on shared pages and return users to their requested page after login or signup. The guard also accepts a single allowed role. The admin dashboard is scheduled for Prompt 7.
+- Reused Redux session state, RTK Query Bearer headers and logout cache clearing. Added the server’s 72-byte password limit, clearer submission feedback and responsive input styling in `client/src/styles.css`.
+- Type checking and the production build passed. Chrome checks at 320px and 1280px used the existing Express app and an isolated MongoDB database. Verified fan signup, password checks, duplicate email, invalid login, admin login, protected redirects, session restoration and logout.
+
 **Prompt 1 – Application shell and responsive navigation completed**
 
 - Added Tailwind CSS and its Vite plugin in `client/package.json`, `client/package-lock.json` and `client/vite.config.ts`. Updated `client/src/main.tsx` to load `styles.css` with the existing stylesheet in a lower-priority layer.
