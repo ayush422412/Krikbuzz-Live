@@ -37,9 +37,18 @@ export interface Extras {
 }
 
 export interface Delivery {
+  matchId: string;
+  inningsId: string;
   seq: number;
+  over: number;
+  ballInOver: number;
+  batsman: string;
+  bowler: string;
+  runs: number;
   totalRuns: number;
   wicket: boolean;
+  dismissedPlayer?: string;
+  dismissalType?: string;
   extras: Extras;
 }
 
@@ -67,6 +76,13 @@ interface MatchPage {
 
 export const matchApi = baseApi.enhanceEndpoints({ addTagTypes: ['Matches'] }).injectEndpoints({
   endpoints: build => ({
+    balls: build.query<{ balls: Delivery[] }, string>({
+      query: id => ({ url: 'matches/' + encodeURIComponent(id) + '/balls', params: { since: 0 } }),
+      transformResponse: ({ balls }: { balls: Delivery[] }) => {
+        const unique = new Map(balls.map(ball => [ball.seq, ball]));
+        return { balls: [...unique.values()].sort((a, b) => a.seq - b.seq) };
+      },
+    }),
     matches: build.query<MatchPage, { page: number; limit: number; status?: MatchStatus }>({
       query: params => ({ url: 'matches', params }),
       providesTags: ['Matches'],
@@ -79,4 +95,4 @@ export const matchApi = baseApi.enhanceEndpoints({ addTagTypes: ['Matches'] }).i
   }),
 });
 
-export const { useMatchesQuery, useScoreboardQuery } = matchApi;
+export const { useMatchesQuery, useScoreboardQuery, useBallsQuery } = matchApi;

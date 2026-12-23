@@ -2,7 +2,8 @@ import { useSelector } from 'react-redux';
 import { Link, useParams } from 'react-router';
 import MatchList from '../components/MatchList';
 import Scoreboard from '../components/Scoreboard';
-import { useScoreboardQuery } from '../services/matchApi';
+import BallFeed from '../components/BallFeed';
+import { useBallsQuery, useScoreboardQuery } from '../services/matchApi';
 import type { RootState } from '../app/store';
 
 const sections = {
@@ -74,14 +75,16 @@ export function MatchCentre() {
   const { currentData, error, refetch, isFetching } = useScoreboardQuery(id, {
     refetchOnMountOrArgChange: true,
   });
+  const history = useBallsQuery(id, { refetchOnMountOrArgChange: true });
+  const refreshing = isFetching || history.isFetching;
   return (
     <section className="space-y-4">
       <Link to="/matches" className="font-semibold underline">← All matches</Link>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-3xl font-bold">Match centre</h1>
         <button className="min-h-11 rounded-xl border border-slate-400 px-4 font-semibold disabled:opacity-60"
-          disabled={isFetching} onClick={() => refetch()}>
-          {isFetching ? 'Refreshing…' : error ? 'Retry' : 'Refresh'}
+          disabled={refreshing} onClick={() => { refetch(); history.refetch(); }}>
+          {refreshing ? 'Refreshing…' : error || history.isError ? 'Retry' : 'Refresh'}
         </button>
       </div>
       {error && <p role="alert">
@@ -89,6 +92,9 @@ export function MatchCentre() {
       </p>}
       {currentData && !error && <Scoreboard board={currentData} />}
       {!currentData && isFetching && <p role="status">Loading scoreboard…</p>}
+      {!(error && 'status' in error && error.status === 404) && (
+        <BallFeed key={id} balls={history.currentData?.balls} failed={history.isError} />
+      )}
     </section>
   );
 }

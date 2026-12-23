@@ -2,6 +2,12 @@
 
 ## Phase 6 – Frontend
 
+**Prompt 5 – Ball-by-ball feed completed**
+
+- Added `client/src/components/BallFeed.tsx` and updated `pages/MatchCentre.tsx` and `services/matchApi.ts` under `client/src`. The feed reads `/balls?since=0`, removes repeated sequences and displays the latest 12 balls first. Older deliveries expand from the cached history. Refresh updates both the scoreboard and feed.
+- Each row shows the over, ball, players, runs and applicable extras or dismissal. The feed resets when the match changes.
+- Type checking and production build passed. Chrome checks compared 13 simulator deliveries with MongoDB-backed history. Verified order, player names, expanding older deliveries, refresh without duplicates, an empty upcoming match and layout widths of 320, 768 and 1280px.
+
 **Prompt 4 – Match centre and scoreboard completed**
 
 - Updated `client/src/services/matchApi.ts` and `pages/MatchCentre.tsx` to load the scoreboard by match ID. The scoreboard response includes match details, so the page needs only one request. Refresh is manual.
