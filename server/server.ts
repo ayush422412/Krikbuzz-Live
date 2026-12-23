@@ -11,6 +11,7 @@ import { once } from 'node:events';
 import mongoose from 'mongoose';
 
 const port = process.env.PORT || 5000;
+export const server = createServer(app);
 
 try {
   if (!process.env.MONGODB_URI) throw new Error('MONGODB_URI is required');
@@ -23,7 +24,6 @@ try {
       await delay(2000);
     }
   }
-  const server = createServer(app);
   const io = attachSocketServer(server);
   const distribution = process.env.REDIS_URL
     ? await startBallDistribution(io, 'krikbuzz:socket:v1:' + mongoose.connection.name)

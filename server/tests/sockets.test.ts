@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
+import { fork } from 'node:child_process';
+import { createRedisClient } from '../src/config/redis.ts';
 import { after, before, test, type TestContext } from 'node:test';
 import { randomUUID } from 'node:crypto';
 import jwt from 'jsonwebtoken';
@@ -70,7 +72,7 @@ async function handshake(host: string, auth: object, query = '', listen?: (clien
   return { client, packet: String(reply.data) };
 }
 
-async function replay(host: string, matchId: string, since: number) {
+async function resumeFeed(host: string, matchId: string, since: number) {
   const balls: CommittedBall[] = [];
   let completion!: Promise<{ matchId: string; seq: number }>;
   const query = '&matchId=' + matchId + '&since=' + since;
@@ -87,6 +89,11 @@ async function replay(host: string, matchId: string, since: number) {
   });
   assert.match(packet, /^40\{/);
   const completed = await completion;
+  return { client, balls, completed };
+}
+
+async function replay(host: string, matchId: string, since: number) {
+  const { client, balls, completed } = await resumeFeed(host, matchId, since);
   client.close();
   return { balls, completed };
 }
@@ -179,13 +186,93 @@ test('live commits exceeding the replay buffer flush once in order before comple
     assert.equal(completed.seq, 133);
   });
 
-async function until(check: () => boolean) {
-  const deadline = Date.now() + 4000;
+async function until(check: () => boolean, timeout = 4000) {
+  const deadline = Date.now() + timeout;
   while (!check()) {
     if (Date.now() > deadline) assert.fail('Timed out waiting for distributed delivery');
     await delay(20);
   }
 }
+
+async function backendProcess(t: TestContext) {
+  const { host, port } = mongoose.connection;
+  assert(host === 'localhost' || host === '127.0.0.1');
+  const child = fork(new URL('./fixtures/backend.ts', import.meta.url), [], {
+    execArgv: [], env: {
+      ...process.env, PORT: '0', LOG_LEVEL: 'warn', NODE_ENV: 'test',
+      MONGODB_URI: 'mongodb://' + host + ':' + port + '/' + dbName + '?directConnection=true',
+    },
+  });
+  const exited = once(child, 'exit');
+  async function stop() {
+    if (child.connected) child.disconnect();
+    const force = setTimeout(() => child.kill(), 12000);
+    try {
+      assert.equal((await exited)[0], 0);
+    } finally {
+      clearTimeout(force);
+    }
+  }
+  t.after(stop);
+  const [boundPort] = await Promise.race([once(child, 'message'), exited]);
+  assert(child.exitCode === null && Number.isInteger(boundPort) && boundPort > 0, 'Backend failed to listen');
+  return { host: '127.0.0.1:' + boundPort, stop };
+}
+
+test('separate backend processes simulate, replay and resume across a graceful restart',
+  { skip: !process.env.REDIS_URL || !!process.env.TEST_MONGODB_URI, timeout: 60000 }, async t => {
+    const redis = createRedisClient('test-' + randomUUID());
+    t.after(() => { if (redis.isOpen) redis.destroy(); });
+    await redis.connect();
+    const channel = 'krikbuzz:socket:v1:' + dbName + '-request#/#';
+    const subscribers = async () => (await redis.pubSubNumSub(channel))[channel];
+    const [a, b] = await Promise.all([backendProcess(t), backendProcess(t)]);
+    assert.equal(await subscribers(), 2);
+    const match = await fixture();
+    const viewer = await watchMatch(a.host, match.publicId);
+    const peer = await watchMatch(b.host, match.id);
+    const outside = await watchMatch(b.host, (await fixture()).id);
+    const admin = await registerUser({ name: 'Staff', email: 'process@example.org', password: randomUUID() });
+    await User.updateOne({ _id: admin.user.id }, { role: 'admin' });
+    const base = 'http://' + b.host + '/api/matches/' + match.publicId;
+    const response = await fetch(base + '/simulate', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + admin.token },
+    });
+    assert.equal(response.status, 202);
+    await until(() => viewer.balls.length >= 1 && peer.balls.length >= 1);
+    assert.deepEqual(viewer.balls[0], peer.balls[0]);
+    assert.equal(viewer.balls[0].type, 'ball');
+    assert.equal(viewer.balls[0].seq, 1);
+    viewer.client.close();
+    await a.stop();
+    assert.equal(await subscribers(), 1);
+    await until(() => peer.balls.length >= 3, 10000);
+    const restarted = await backendProcess(t);
+    assert.equal(await subscribers(), 2);
+    const resumed = await resumeFeed(restarted.host, match.id, 1);
+    const last = resumed.completed.seq;
+    assert(last >= 3);
+    await until(() => resumed.balls.length >= last && peer.balls.length > last, 7000);
+    assert.deepEqual(resumed.balls.map(ball => ball.seq),
+      Array.from({ length: last }, (_, i) => i + 2));
+    assert.deepEqual(resumed.balls, peer.balls.slice(1, last + 1));
+    const board = await (await fetch(base + '/scoreboard')).json();
+    const history: { balls: { _id: string; seq: number; totalRuns: number }[] } =
+      await (await fetch(base + '/balls?since=0')).json();
+    assert.deepEqual(Object.keys(history), ['balls']);
+    const final = board.recentDeliveries.at(-1).seq;
+    const rows = history.balls.slice(0, final);
+    assert.deepEqual(rows.map(row => row.seq),
+      Array.from({ length: final }, (_, i) => i + 1));
+    assert.equal(board.innings.totalRuns, rows.reduce((sum, row) => sum + row.totalRuns, 0));
+    assert.equal(rows[last]._id, resumed.balls.at(-1)?.delivery._id);
+    resumed.client.close();
+    const current = await replay(restarted.host, match.publicId, final);
+    assert.equal(current.balls.length, current.completed.seq - final);
+    assert.deepEqual(outside.balls, []);
+    await Promise.all([restarted.stop(), b.stop()]);
+    assert.equal(await subscribers(), 0);
+  });
 
 test('adapter installation failure leaves the listener closed and no publisher attached',
   { skip: !process.env.REDIS_URL, timeout: 12000 }, async t => {
@@ -529,6 +616,22 @@ test('a deleted account cannot join another room on its existing connection', { 
   client.send('42' + JSON.stringify(['match:join', { matchId: match.id }]));
   await closed;
   assert(!io.sockets.adapter.rooms.has('match:' + match.id));
+});
+
+test('a token expiring during replay lookup cannot open a socket', { timeout: 5000 }, async t => {
+  const { host, io } = await setup(t);
+  const match = await fixture();
+  const exp = Math.floor(Date.now() / 1000) + 10;
+  const token = jwt.sign({ sub: fan.user.id, role: 'fan', exp }, secret);
+  const exists = Match.exists.bind(Match);
+  t.mock.method(Match, 'exists', (filter: mongoose.QueryFilter<typeof Match>) => {
+    t.mock.method(Date, 'now', () => exp * 1000);
+    return exists(filter);
+  }, { times: 1 });
+  const { client, packet } = await handshake(host, { token }, '&matchId=' + match.id + '&since=0');
+  client.close();
+  assert.equal(packet, '44{"message":"Unauthorized"}');
+  assert.equal(io.sockets.sockets.size, 0);
 });
 
 test('open sockets lose access when their JWT expires', { timeout: 5000 }, async t => {

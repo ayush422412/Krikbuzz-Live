@@ -35,6 +35,8 @@ export async function prepareReplay(socket: LiveSocket, next: (error?: Error) =>
     if (cursor.data.since && cursor.data.since > await latestSequence(match._id)) {
       return next(new Error('Invalid replay request'));
     }
+    // The token may have expired during the database lookups.
+    if (socket.data.expiresAt <= Date.now()) return next(new Error('Unauthorized'));
     socket.data.replay = { matchId: match._id, since: cursor.data.since };
   } catch {
     return next(new Error('Replay unavailable'));

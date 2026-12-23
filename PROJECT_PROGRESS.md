@@ -11,6 +11,13 @@
 
 ## Phase 5 – Real-time communication
 
+**Final integration review**
+
+- Fixed a timing issue in `server/src/sockets/replay.ts`. If a JWT expires while MongoDB checks the replay request, the server now rejects the handshake before confirming the connection.
+- Exposed the existing HTTP listener in `server/server.ts` so `server/tests/fixtures/backend.ts` can report its test port. The integration test in `server/tests/sockets.test.ts` runs two backend processes against shared Redis and an isolated MongoDB database.
+- Verified simulator deliveries against ball history and scoreboard totals. Restarted one backend during play, recovered missed balls in order and checked that live delivery resumed without duplicates. The unrelated room stayed empty and both adapter subscriptions closed on shutdown.
+- Backend type checking, production build and all 57 tests passed, including Redis subscription recovery and replay buffer overflow.
+
 **WebSocket security and failure recovery**
 
 - `server/src/services/authService.ts` and `server/src/sockets/authenticate.ts` use the same JWT checks for HTTP and sockets. Connections close when tokens expire. The server clears credentials from the handshake before other servers can inspect room members.
