@@ -2,6 +2,12 @@
 
 ## Phase 6 – Frontend
 
+**Prompt 4 – Match centre and scoreboard completed**
+
+- Updated `client/src/services/matchApi.ts` and `pages/MatchCentre.tsx` to load the scoreboard by match ID. The scoreboard response includes match details, so the page needs only one request. Refresh is manual.
+- Added `components/Scoreboard.tsx` and shared the status badge from `components/MatchCard.tsx`. The page shows the current innings, teams, score, overs, legal balls, balls remaining, run rate, extras, players and recent deliveries. Upcoming matches show their scheduled start.
+- Frontend type checking and production build passed. Chrome checks against Express and isolated MongoDB compared the simulated live score, innings metrics, players, extras and recent delivery count with the API. Verified upcoming and missing matches and checked for horizontal overflow at 320, 768 and 1280px. A completed match was not browser-tested.
+
 **Prompt 3 – Home page and match listing completed**
 
 - Added cached list and detail requests in `client/src/services/matchApi.ts`. The home page highlights up to three live matches. The listing supports status filters, pagination and manual refresh.

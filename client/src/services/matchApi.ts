@@ -28,6 +28,38 @@ export interface Match {
   }[];
 }
 
+export interface Extras {
+  wides: number;
+  noBalls: number;
+  byes: number;
+  legByes: number;
+  penaltyRuns: number;
+}
+
+export interface Delivery {
+  seq: number;
+  totalRuns: number;
+  wicket: boolean;
+  extras: Extras;
+}
+
+export interface Scoreboard {
+  match: Omit<Match, 'innings'>;
+  innings: (Omit<Match['innings'][number], 'battingTeam'> & {
+    _id: string;
+    battingTeam: Team;
+    bowlingTeam: Team;
+    overs: string;
+    ballsRemaining: number | null;
+    currentRunRate: number;
+    extras: Extras;
+    striker: string | null;
+    nonStriker: string | null;
+    bowler: string | null;
+  }) | null;
+  recentDeliveries: Delivery[];
+}
+
 interface MatchPage {
   matches: Match[];
   pagination: { page: number; total: number; totalPages: number; limit: number };
@@ -40,11 +72,11 @@ export const matchApi = baseApi.enhanceEndpoints({ addTagTypes: ['Matches'] }).i
       providesTags: ['Matches'],
       keepUnusedDataFor: 30,
     }),
-    match: build.query<Match, string>({
-      query: id => 'matches/' + encodeURIComponent(id),
+    scoreboard: build.query<Scoreboard, string>({
+      query: id => 'matches/' + encodeURIComponent(id) + '/scoreboard',
       providesTags: ['Matches'],
     }),
   }),
 });
 
-export const { useMatchesQuery, useMatchQuery } = matchApi;
+export const { useMatchesQuery, useScoreboardQuery } = matchApi;

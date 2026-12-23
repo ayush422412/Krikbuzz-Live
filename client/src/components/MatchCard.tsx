@@ -7,11 +7,15 @@ const badges = {
   COMPLETED: 'bg-slate-200 text-slate-800',
 };
 
-export function MatchSummary({ match }: { match: Match }) {
+export function MatchBadge({ status }: { status: Match['status'] }) {
+  return <span className={'rounded-full px-3 py-1 text-xs font-bold ' + badges[status]}>{status}</span>;
+}
+
+function MatchSummary({ match }: { match: Match }) {
   return (
     <>
       <div className="flex items-center justify-between gap-2 text-xs font-bold tracking-wide">
-        <span className={'rounded-full px-3 py-1 ' + badges[match.status]}>{match.status}</span>
+        <MatchBadge status={match.status} />
         {match.format}
       </div>
       <h2 className="mt-4 font-semibold">{match.title}</h2>

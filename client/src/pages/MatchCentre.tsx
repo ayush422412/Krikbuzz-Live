@@ -1,8 +1,8 @@
 import { useSelector } from 'react-redux';
 import { Link, useParams } from 'react-router';
 import MatchList from '../components/MatchList';
-import { MatchSummary } from '../components/MatchCard';
-import { useMatchQuery } from '../services/matchApi';
+import Scoreboard from '../components/Scoreboard';
+import { useScoreboardQuery } from '../services/matchApi';
 import type { RootState } from '../app/store';
 
 const sections = {
@@ -71,16 +71,24 @@ export function Matches() {
 
 export function MatchCentre() {
   const { id = '' } = useParams();
-  const { currentData, error, refetch } = useMatchQuery(id, { refetchOnMountOrArgChange: true });
+  const { currentData, error, refetch, isFetching } = useScoreboardQuery(id, {
+    refetchOnMountOrArgChange: true,
+  });
   return (
     <section className="space-y-4">
       <Link to="/matches" className="font-semibold underline">← All matches</Link>
-      <h1 className="text-3xl font-bold">Match centre</h1>
-      {error ? <p role="alert">
-        {'status' in error && error.status === 404 ? 'Match not found.' : 'Couldn’t load this match.'}
-        <button className="ml-3 underline" onClick={() => refetch()}>Retry</button>
-      </p> : currentData ? <div className="panel"><MatchSummary match={currentData} /></div>
-        : <p role="status">Loading match…</p>}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-3xl font-bold">Match centre</h1>
+        <button className="min-h-11 rounded-xl border border-slate-400 px-4 font-semibold disabled:opacity-60"
+          disabled={isFetching} onClick={() => refetch()}>
+          {isFetching ? 'Refreshing…' : error ? 'Retry' : 'Refresh'}
+        </button>
+      </div>
+      {error && <p role="alert">
+        {'status' in error && error.status === 404 ? 'Match not found.' : 'Couldn’t load the latest scoreboard.'}
+      </p>}
+      {currentData && !error && <Scoreboard board={currentData} />}
+      {!currentData && isFetching && <p role="status">Loading scoreboard…</p>}
     </section>
   );
 }
