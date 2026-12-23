@@ -7,6 +7,7 @@ import { Home, Matches, Leaderboard, MatchCentre } from './pages/MatchCentre';
 import { useCurrentUserQuery } from './features/auth/authApi';
 import { logout, setUser } from './features/auth/authSlice';
 import AuthPage from './pages/AuthPage';
+import Admin from './pages/Admin';
 import ProtectedRoute from './routes/ProtectedRoute';
 
 export default function App() {
@@ -44,6 +45,9 @@ export default function App() {
             <Route path="matches" element={<Matches />} />
             <Route path="matches/:id" element={<MatchCentre />} />
             <Route path="leaderboard" element={<Leaderboard />} />
+            <Route element={<ProtectedRoute roles={['admin']} />}>
+              <Route path="admin" element={<Admin />} />
+            </Route>
           </Route>
         </Route>
         <Route path="/login" element={<AuthPage key="login" />} />

@@ -2,6 +2,12 @@
 
 ## Phase 6 – Frontend
 
+**Prompt 7 – Admin dashboard and simulator controls completed**
+
+- Added the admin-only `/admin` route in `client/src/App.tsx` and navigation in `components/Header.tsx`. The existing backend still authorizes every write.
+- Added `pages/Admin.tsx` and updated `components/MatchList.tsx` and `services/matchApi.ts` under `client/src`. Admins can create matches, start or resume simulations and see scheduling responses. The dashboard refreshes match status every 10 seconds. Completed matches have no simulator controls.
+- Frontend type checking and production build passed. Chrome checks against Express and isolated MongoDB covered fan redirects, team validation, match creation, scheduling, repeat requests, live resume, revoked permissions (403), missing token (401) and widths of 320, 768 and 1280px.
+
 **Prompt 6 – Live match updates and reconnection completed**
 
 - Added Socket.IO Client in `client/package.json` and its lockfile. `client/src/hooks/useLiveMatch.ts` opens one authenticated connection per active match page on `/ws`. The match ID and last processed sequence tell the server which room to join and where to resume. Retries back off to 15 seconds.

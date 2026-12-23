@@ -1,15 +1,17 @@
-import { useDispatch } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import { Link, NavLink } from 'react-router';
-import type { AppDispatch } from '../app/store';
+import type { AppDispatch, RootState } from '../app/store';
 import { logout } from '../features/auth/authSlice';
 import { toggleTheme } from '../features/example/exampleSlice';
 
-const links = [
+const commonLinks = [
   ['/', 'Home'], ['/matches', 'Matches'], ['/leaderboard', 'Leaderboard'],
 ] as const;
 
 export default function Header() {
   const dispatch = useDispatch<AppDispatch>();
+  const admin = useSelector((state: RootState) => state.auth.user?.role === 'admin');
+  const links = admin ? [...commonLinks, ['/admin', 'Admin'] as const] : commonLinks;
   return (
     <header className="bg-[#073c36] text-white">
       <div className="page-width flex flex-wrap items-center justify-between gap-x-5 md:flex-nowrap">

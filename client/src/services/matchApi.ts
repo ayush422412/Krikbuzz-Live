@@ -69,6 +69,8 @@ export interface Scoreboard {
   recentDeliveries: Delivery[];
 }
 
+type MatchInput = Pick<Match, 'title' | 'format' | 'teamA' | 'teamB' | 'venue' | 'startTime'>;
+
 interface MatchPage {
   matches: Match[];
   pagination: { page: number; total: number; totalPages: number; limit: number };
@@ -76,6 +78,14 @@ interface MatchPage {
 
 export const matchApi = baseApi.enhanceEndpoints({ addTagTypes: ['Matches', 'Scoreboard'] }).injectEndpoints({
   endpoints: build => ({
+    createMatch: build.mutation<Omit<Match, 'innings'>, MatchInput>({
+      query: body => ({ url: 'matches', method: 'POST', body }),
+      invalidatesTags: result => result ? ['Matches'] : [],
+    }),
+    simulate: build.mutation<{ matchId: string; state: 'scheduled' | 'already_scheduled' }, string>({
+      query: id => ({ url: 'matches/' + encodeURIComponent(id) + '/simulate', method: 'POST' }),
+      invalidatesTags: ['Matches'],
+    }),
     balls: build.query<{ balls: Delivery[] }, string>({
       query: id => ({ url: 'matches/' + encodeURIComponent(id) + '/balls', params: { since: 0 } }),
       transformResponse: ({ balls }: { balls: Delivery[] }) => {

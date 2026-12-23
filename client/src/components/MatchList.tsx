@@ -1,17 +1,22 @@
 import { useSearchParams, Link } from 'react-router';
-import { useMatchesQuery } from '../services/matchApi';
+import type { ReactNode } from 'react';
+import { useMatchesQuery, type Match } from '../services/matchApi';
 import MatchCard from './MatchCard';
 
 const statuses = ['LIVE', 'UPCOMING', 'COMPLETED'] as const;
 const control = 'min-h-11 rounded-xl border border-slate-300 px-3 text-sm font-semibold hover:border-emerald-500 disabled:opacity-50';
 
-export default function MatchList({ preview = false }: { preview?: boolean }) {
+export default function MatchList({ preview = false, actions }: {
+  preview?: boolean;
+  actions?: (match: Match) => ReactNode;
+}) {
   const [params, setParams] = useSearchParams();
   const status = preview ? 'LIVE' : statuses.find(value => value === params.get('status'));
   const requested = Number(params.get('page'));
   const page = !preview && Number.isInteger(requested) && requested > 0 && requested <= 1000000 ? requested : 1;
   const { currentData, isFetching, isError, refetch } = useMatchesQuery(
-    { status, page, limit: preview ? 3 : 9 }, { refetchOnMountOrArgChange: 15 },
+    { status, page, limit: preview ? 3 : 9 },
+    { refetchOnMountOrArgChange: 15, pollingInterval: actions ? 10000 : 0 },
   );
   const pages = currentData?.pagination.totalPages ?? 0;
   const go = (next: number) => setParams({ ...(status && { status }), page: String(next) });
@@ -36,7 +41,12 @@ export default function MatchList({ preview = false }: { preview?: boolean }) {
       {!currentData && isFetching && <p role="status">Loading matches…</p>}
       {currentData && (currentData.matches.length ? (
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {currentData.matches.map(match => <MatchCard key={match._id} match={match} />)}
+          {currentData.matches.map(match => actions ? (
+            <article key={match._id} className="space-y-2">
+              <MatchCard match={match} />
+              {actions(match)}
+            </article>
+          ) : <MatchCard key={match._id} match={match} />)}
         </div>
       ) : <p role="status" className="panel">{preview ? 'No matches are live right now.' : 'No matches found.'}</p>)}
       {preview ? <Link className="inline-block py-2 font-bold text-emerald-800 dark:text-lime-300" to="/matches">View all matches →</Link>
