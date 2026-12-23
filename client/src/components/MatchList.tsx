@@ -16,7 +16,7 @@ export default function MatchList({ preview = false, actions }: {
   const page = !preview && Number.isInteger(requested) && requested > 0 && requested <= 1000000 ? requested : 1;
   const { currentData, isFetching, isError, refetch } = useMatchesQuery(
     { status, page, limit: preview ? 3 : 9 },
-    { refetchOnMountOrArgChange: 15, pollingInterval: actions ? 10000 : 0 },
+    { refetchOnMountOrArgChange: 15, pollingInterval: actions || preview || status === 'LIVE' ? 10000 : 0 },
   );
   const pages = currentData?.pagination.totalPages ?? 0;
   const go = (next: number) => setParams({ ...(status && { status }), page: String(next) });

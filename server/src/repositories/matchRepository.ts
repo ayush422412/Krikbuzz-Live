@@ -21,11 +21,18 @@ export function createMatch(input: MatchInput) {
   return Match.create({ ...input, status: 'UPCOMING', currentInnings: 1 });
 }
 
-export function ensureDemo(input: MatchInput) {
+export function latestDemo() {
+  // Fixed-width round numbers sort in series order on the unique publicId index.
+  return Match.findOne({ publicId: /^demo(?:-[0-9]{10})?$/ })
+    .sort({ publicId: -1 }).select('publicId status').lean();
+}
+
+export function ensureDemo(input: MatchInput, publicId = 'demo') {
+  const now = new Date();
   return Match.findOneAndUpdate(
-    { publicId: 'demo' },
-    { $setOnInsert: input },
-    { upsert: true, returnDocument: 'after', runValidators: true },
+    { publicId },
+    { $setOnInsert: { ...input, createdAt: now, updatedAt: now } },
+    { upsert: true, returnDocument: 'after', runValidators: true, timestamps: false },
   ).lean();
 }
 

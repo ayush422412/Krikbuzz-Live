@@ -27,8 +27,9 @@ export async function createMatch(input: unknown) {
 }
 
 // Internal setup only. Reading /matches/demo never creates or resets a match.
-export function ensureDemoMatch(input: unknown) {
-  return repository.ensureDemo(createMatchSchema.parse(input));
+export function ensureDemoMatch(input: unknown, round = 1) {
+  const publicId = round === 1 ? 'demo' : 'demo-' + String(round).padStart(10, '0');
+  return repository.ensureDemo(createMatchSchema.parse(input), publicId);
 }
 
 type Match = NonNullable<Awaited<ReturnType<typeof repository.findMatch>>>;

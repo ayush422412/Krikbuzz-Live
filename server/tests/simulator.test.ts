@@ -50,10 +50,10 @@ test('repeatable valid deliveries include all outcomes and change bowlers after 
   assert.notEqual(first.bowler, generateDelivery({ ...state, legalBalls: 6 }).bowler);
 });
 
-async function waitForBalls(count: number) {
+async function waitForBalls(count: number, matchId?: mongoose.Types.ObjectId) {
   const deadline = Date.now() + 8500;
   while (Date.now() < deadline) {
-    if (await Delivery.countDocuments() >= count) return;
+    if (await Delivery.countDocuments(matchId ? { matchId } : {}) >= count) return;
     await delay(60);
   }
   assert.fail('Simulator did not persist the expected deliveries');
@@ -94,18 +94,33 @@ test('two workers share one demo, release on stop and resume after reconnect', a
   // A completed permanent demo is never re-seeded or reset on boot.
   await Match.updateOne({ publicId: 'demo' }, { status: 'COMPLETED' });
   const completed = startSimulator();
+  const peer = startSimulator();
   try {
     const extra = await Match.create({
       title: 'Another match', format: 'T20', venue: 'Ground', startTime: new Date(),
       teamA: { name: 'Alpha', code: 'AL' }, teamB: { name: 'Beta', code: 'BT' },
     });
     await scheduleMatch(extra._id);
-    await waitForBalls(5);
-    assert.equal(await Delivery.countDocuments({ matchId: extra._id }), 1);
+    await waitForBalls(1, extra._id);
+    await waitForBalls(6);
+    const second = await Match.findOne({ publicId: 'demo-0000000002' }).orFail();
+    await waitForBalls(1, second._id);
+    assert.equal(await Match.countDocuments({ publicId: /^demo-/ }), 1);
+    assert(await Delivery.exists({ matchId: second._id, seq: 1 }));
+    // Finish while both workers are running. The successor needs a fresh history.
+    await Match.updateOne({ _id: second._id }, { status: 'COMPLETED' });
+    const deadline = Date.now() + 8000;
+    while (Date.now() < deadline && !await Match.exists({ publicId: 'demo-0000000003', status: 'LIVE' })) {
+      await delay(100);
+    }
+    const third = await Match.findOne({ publicId: 'demo-0000000003', status: 'LIVE' }).orFail();
+    assert(await Delivery.exists({ matchId: third._id, seq: 1 }));
+    assert.equal(await Match.countDocuments({ publicId: /^demo-/, status: 'LIVE' }), 1);
+    assert.equal(await Match.countDocuments({ title: extra.title }), 1);
     assert.equal(await Delivery.countDocuments({ matchId: innings.matchId }), 4);
     assert.equal(await Match.countDocuments({ publicId: 'demo' }), 1);
   } finally {
-    await completed.stop();
+    await Promise.all([completed.stop(), peer.stop()]);
   }
 });
 
