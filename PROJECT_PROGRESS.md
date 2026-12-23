@@ -2,6 +2,14 @@
 
 ## Phase 6 – Frontend
 
+**Prompt 8 – Phase 6 integration review complete**
+
+- Reviewed the application shell (`eaa045b`), authentication (`98948bd`), listings (`e7ea7a6`), scoreboard (`9f6bbe5`), feed (`4c5711a`), live updates (`1ce0cc7`) and admin controls (`4ba7e13`). The leaderboard remains a placeholder.
+- Updated `client/src/hooks/useLiveMatch.ts` and `services/matchApi.ts` to invalidate cached listings after synchronization and live deliveries. Updated `pages/MatchCentre.tsx` to retain the last scoreboard during temporary errors and stop subscriptions for missing matches.
+- TypeScript and production build passed. Chrome against the local backend and an isolated MongoDB database verified signup, login, session restoration, logout, protected routes, admin creation of matches, simulator controls, 401/403 handling, pagination and navigation. Checked labels, keyboard focus, sign-in button colors, dark theme and layouts at 320, 768 and 1280px.
+- Forced a disconnect after ball 2. Chrome replayed two missed deliveries and received ball 5 live. The ordered feed matched history after a repeated event. The scoreboard and list reflected the API score and the socket closed on navigation. Delayed 503 responses verified loading, error and retry states for listings, scoreboard and history.
+- No frontend test script is configured. Browser checks used temporary test sessions in Chrome. Other browsers, physical devices, a full accessibility audit and a completed match in the browser remain unverified.
+
 **Prompt 7 – Admin dashboard and simulator controls completed**
 
 - Added the admin-only `/admin` route in `client/src/App.tsx` and navigation in `components/Header.tsx`. The existing backend still authorizes every write.

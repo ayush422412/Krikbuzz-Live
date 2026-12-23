@@ -77,9 +77,10 @@ export function MatchCentre() {
     refetchOnMountOrArgChange: true,
   });
   const history = useBallsQuery(id, { refetchOnMountOrArgChange: true });
+  const missing = error && 'status' in error && error.status === 404;
+  const active = !missing && history.currentData && currentData?.match.status !== 'COMPLETED';
   const connection = useLiveMatch(id, history.currentData?.balls.at(-1)?.seq ?? 0,
-    history.currentData && currentData?.match.status !== 'COMPLETED'
-    ? currentData?.match._id : undefined);
+    active ? currentData?.match._id : undefined);
   const refreshing = isFetching || history.isFetching;
   return (
     <section className="space-y-4">
@@ -93,11 +94,11 @@ export function MatchCentre() {
         </button>
       </div>
       {error && <p role="alert">
-        {'status' in error && error.status === 404 ? 'Match not found.' : 'Couldn’t load the latest scoreboard.'}
+        {missing ? 'Match not found.' : 'Couldn’t load the latest scoreboard.'}
       </p>}
-      {currentData && !error && <Scoreboard board={currentData} />}
+      {currentData && !missing && <Scoreboard board={currentData} />}
       {!currentData && isFetching && <p role="status">Loading scoreboard…</p>}
-      {!(error && 'status' in error && error.status === 404) && (
+      {!missing && (
         <BallFeed key={id} balls={history.currentData?.balls} failed={history.isError} />
       )}
     </section>

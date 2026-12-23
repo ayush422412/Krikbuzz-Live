@@ -104,7 +104,7 @@ export const matchApi = baseApi.enhanceEndpoints({ addTagTypes: ['Matches', 'Sco
     }),
     scoreboard: build.query<Scoreboard, string>({
       query: id => 'matches/' + encodeURIComponent(id) + '/scoreboard',
-      providesTags: (_data, _error, id) => ['Matches', { type: 'Scoreboard', id }],
+      providesTags: (_data, _error, id) => [{ type: 'Scoreboard', id }],
     }),
   }),
 });

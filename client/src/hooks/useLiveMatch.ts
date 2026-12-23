@@ -29,7 +29,7 @@ export function useLiveMatch(id: string, historySeq: number, matchId?: string) {
     let socket: Socket<Events>;
     let retry: number | undefined;
     let delay = 1000;
-    const refresh = () => dispatch(matchApi.util.invalidateTags([{ type: 'Scoreboard', id }]));
+    const refresh = () => dispatch(matchApi.util.invalidateTags(['Matches', { type: 'Scoreboard', id }]));
 
     function close() {
       socket.removeAllListeners();
