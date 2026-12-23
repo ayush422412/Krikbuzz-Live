@@ -3,7 +3,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import type { AppDispatch, RootState } from './app/store';
 import AppLayout from './layouts/AppLayout';
-import { Home, Matches, Leaderboard } from './pages/MatchCentre';
+import { Home, Matches, Leaderboard, MatchCentre } from './pages/MatchCentre';
 import { useCurrentUserQuery } from './features/auth/authApi';
 import { logout, setUser } from './features/auth/authSlice';
 import AuthPage from './pages/AuthPage';
@@ -42,6 +42,7 @@ export default function App() {
           <Route element={<AppLayout />}>
             <Route index element={<Home />} />
             <Route path="matches" element={<Matches />} />
+            <Route path="matches/:id" element={<MatchCentre />} />
             <Route path="leaderboard" element={<Leaderboard />} />
           </Route>
         </Route>

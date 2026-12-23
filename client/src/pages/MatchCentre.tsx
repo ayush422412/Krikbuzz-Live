@@ -1,5 +1,8 @@
 import { useSelector } from 'react-redux';
-import { Link } from 'react-router';
+import { Link, useParams } from 'react-router';
+import MatchList from '../components/MatchList';
+import { MatchSummary } from '../components/MatchCard';
+import { useMatchQuery } from '../services/matchApi';
 import type { RootState } from '../app/store';
 
 const sections = {
@@ -34,6 +37,7 @@ export function Home() {
           Signed in as <strong>{user?.name}</strong> · <span className="capitalize">{user?.role}</span>
         </p>
       </section>
+      <MatchList preview />
       <div className="mt-6 grid gap-4 sm:grid-cols-2 sm:gap-6">
         {Object.entries(sections).map(([path, section]) => (
           <Link to={'/' + path} key={path} className="panel flex items-center gap-4 hover:border-emerald-500">
@@ -61,5 +65,23 @@ function ComingSoon({ section }: { section: typeof sections.matches }) {
   );
 }
 
-export function Matches() { return <ComingSoon section={sections.matches} />; }
+export function Matches() {
+  return <><h1 className="text-3xl font-bold">Matches</h1><MatchList /></>;
+}
+
+export function MatchCentre() {
+  const { id = '' } = useParams();
+  const { currentData, error, refetch } = useMatchQuery(id, { refetchOnMountOrArgChange: true });
+  return (
+    <section className="space-y-4">
+      <Link to="/matches" className="font-semibold underline">← All matches</Link>
+      <h1 className="text-3xl font-bold">Match centre</h1>
+      {error ? <p role="alert">
+        {'status' in error && error.status === 404 ? 'Match not found.' : 'Couldn’t load this match.'}
+        <button className="ml-3 underline" onClick={() => refetch()}>Retry</button>
+      </p> : currentData ? <div className="panel"><MatchSummary match={currentData} /></div>
+        : <p role="status">Loading match…</p>}
+    </section>
+  );
+}
 export function Leaderboard() { return <ComingSoon section={sections.leaderboard} />; }

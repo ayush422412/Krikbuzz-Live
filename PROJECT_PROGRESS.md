@@ -2,6 +2,12 @@
 
 ## Phase 6 – Frontend
 
+**Prompt 3 – Home page and match listing completed**
+
+- Added cached list and detail requests in `client/src/services/matchApi.ts`. The home page highlights up to three live matches. The listing supports status filters, pagination and manual refresh.
+- Added `components/MatchCard.tsx` and `components/MatchList.tsx` under `client/src`. Updated `App.tsx` and `pages/MatchCentre.tsx` to open a protected match summary with scores from the API.
+- Frontend type checking and production build passed. Chrome checks against Express and an isolated MongoDB database covered the empty list, simulator score, refresh, status filter, card navigation, home page and missing match. Checked the mobile listing at 320px and desktop home at 1280px.
+
 **Prompt 2 – Authentication and protected routes completed**
 
 - Updated `client/src/App.tsx`, `routes/ProtectedRoute.tsx` and `pages/AuthPage.tsx` to allow fans and admins on shared pages and return users to their requested page after login or signup. The guard also accepts a single allowed role. The admin dashboard is scheduled for Prompt 7.
