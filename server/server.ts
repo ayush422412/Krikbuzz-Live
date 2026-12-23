@@ -1,4 +1,5 @@
 import app from './src/app.ts';
+import { bootstrapAdmin } from './src/services/bootstrapAdmin.ts';
 import { createServer } from 'node:http';
 import { attachSocketServer } from './src/sockets/index.ts';
 import { logger } from './src/utils/logger.ts';
@@ -24,6 +25,7 @@ try {
       await delay(2000);
     }
   }
+  await bootstrapAdmin();
   const io = attachSocketServer(server);
   const distribution = process.env.REDIS_URL
     ? await startBallDistribution(io, 'krikbuzz:socket:v1:' + mongoose.connection.name)

@@ -11,8 +11,26 @@ const players = {
     'Ben Walsh', 'Owen Shaw', 'Ryan Wood', 'James Dale', 'Alex Bell'],
 };
 
-export function openingPair(side: InningsData['battingTeam']) {
-  const [striker, nonStriker] = players[side];
+type Side = InningsData['battingTeam'];
+type Lineup = Record<Side, string[]> & { bowlers?: Record<Side, string[]> };
+
+export function lineup(match: Record<Side, { players?: { name: string; role: string }[] | null }>): Lineup {
+  function names(side: Side) {
+    const selected = match[side].players?.map(p => p.name) ?? [];
+    const taken = new Set(selected.map(name => name.toLowerCase()));
+    return [...selected, ...players[side].filter(name => !taken.has(name.toLowerCase()))].slice(0, 11);
+  }
+  function bowlers(side: Side) {
+    const squad = match[side].players ?? [];
+    const preferred = squad.filter(p => p.role === 'bowler' || p.role === 'all-rounder');
+    return [...new Set([...preferred.map(p => p.name), ...squad.map(p => p.name).reverse(),
+      ...names(side).reverse()])].slice(0, 5);
+  }
+  return { teamA: names('teamA'), teamB: names('teamB'), bowlers: { teamA: bowlers('teamA'), teamB: bowlers('teamB') } };
+}
+
+export function openingPair(side: InningsData['battingTeam'], xi = players) {
+  const [striker, nonStriker] = xi[side];
   return { striker, nonStriker };
 }
 
@@ -25,18 +43,19 @@ interface Context extends Pick<InningsData, 'battingTeam' | 'bowlingTeam' | 'leg
 }
 
 // A retried tick draws the same outcome from its persisted match position.
-export function generateDelivery(context: Context): DeliveryInput {
+export function generateDelivery(context: Context, xi: Lineup = players): DeliveryInput {
   const { matchId, inningsId, sequence, scoringState: state, legalBalls, totalWickets } = context;
   const draw = createHash('sha256').update(`${matchId}:${inningsId}:${sequence}`).digest();
   const roll = draw.readUInt32BE(0) / 2 ** 32;
   const used = new Set([...(state?.dismissedBatters ?? []), state?.striker, state?.nonStriker]);
-  const available = players[context.battingTeam].filter(name => !used.has(name));
+  const available = xi[context.battingTeam].filter(name => !used.has(name));
   const striker = state?.striker ?? available.shift();
   const nonStriker = state?.nonStriker ?? available.shift();
   if (!striker || !nonStriker) throw new Error('Missing active batters.');
 
   const { over } = nextBall(legalBalls);
-  const bowler = players[context.bowlingTeam][10 - ((over - 1) % 5)];
+  const slot = (over - 1) % 5;
+  const bowler = xi.bowlers?.[context.bowlingTeam][slot] ?? xi[context.bowlingTeam][10 - slot];
   const base = { matchId, inningsId, striker, nonStriker, bowler, batRuns: 0 };
   const needed = state?.target ? state.target - context.totalRuns : Infinity;
 

@@ -5,6 +5,7 @@ import { signToken, verifyToken } from '../utils/jwt.ts';
 import type { loginSchema, signupSchema } from '../validators/authValidator.ts';
 
 const rounds = 12;
+export const hashPassword = (password: string) => bcrypt.hash(password, rounds);
 // Keep bcrypt work comparable even when the email is unknown.
 const dummyHash = bcrypt.hash(crypto.randomUUID(), rounds);
 
@@ -64,7 +65,7 @@ export async function registerUser(input: z.infer<typeof signupSchema>) {
   const account = new User({
     name: input.name,
     email,
-    password: await bcrypt.hash(input.password, rounds),
+    password: await hashPassword(input.password),
     role: 'fan',
   });
 

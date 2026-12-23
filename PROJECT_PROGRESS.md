@@ -1,5 +1,16 @@
 # Krikbuzz Live
 
+## Admin dashboard and simulator controls
+
+- The dashboard shows match totals, status filters, squads and a selected scoreboard. Admins can create upcoming matches, edit details and manage two squads of up to 11 players each. Player names and batting order lock after play starts. Images, captain and keeper designations and roles remain editable.
+- Match teams now store optional player arrays and image references. Existing matches work without migration. The simulator fills unused slots with the existing lineup and prefers bowlers and all-rounders.
+- The existing login and database role checks protect admin writes. Startup accepts `ADMIN_EMAIL` and `ADMIN_PASSWORD`. Only `NODE_ENV=development` enables local defaults. Production requires explicit credentials. Bootstrap never promotes an existing fan or resets an existing password.
+- Added admin-only `GET /api/matches/admin/overview`, `PATCH /api/matches/:id`, `GET /api/matches/:id/simulate` and `POST /api/images`. The existing simulation POST accepts start, pause, resume and stop. An empty body still starts a match. Pausing and stopping revoke the current worker generation and preserve scores, delivery history and free hits. Resume continues a paused match. Start can restart a stopped match. Completed matches stay closed.
+- MongoDB stores simulator state and checks ownership on the final scoring transaction write. When Redis is available each tick also takes a short owner-specific lock, renews it before commit and releases it only if still owned. MongoDB fencing remains active during Redis outages.
+- Upload JPEG, PNG or WebP up to 2 MiB and 16 megapixels. Sharp verifies and re-encodes images as WebP. Set `IMAGE_DIR` to persistent storage shared by all backend instances. The default is `uploads` under the server working directory. No storage credentials are needed. `GET /api/images/:name` serves only referenced images. Removed or abandoned files remain on disk for manual cleanup to avoid deleting shared images.
+- Both TypeScript checks and production builds passed. All 59 backend tests passed, including authentication, authorization, image validation, squad edits, stale worker rejection, Redis lock contention, scoring, demo recovery, replay and distributed broadcasting.
+- Chrome with isolated MongoDB verified fan denial, development admin login, two players per team, both logos, photo preview, replacement and removal, and widths of 320, 768 and 1280px. The delivery count held at 1 through pause and worker restart, advanced to 3 after resume, held at 3 while stopped and reached 5 after restart. No frontend test script is configured.
+
 ## Phase 6 – Frontend
 
 **Prompt 8 – Phase 6 integration review complete**

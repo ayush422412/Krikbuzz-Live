@@ -5,6 +5,7 @@ const leaseMs = 2600;
 
 // Each match has one durable work item, keyed by its unique MongoDB ID.
 interface Job {
+  state?: 'paused' | 'stopped' | 'error' | 'running';
   _id: Types.ObjectId;
   owner: string | null;
   generation: number;
@@ -32,6 +33,7 @@ export async function claimDueMatch(matchId: Types.ObjectId | undefined, owner: 
   // Use the database clock so hosts with different clocks cannot steal a lease.
   return jobs().findOneAndUpdate({
     ...(matchId && { _id: matchId }),
+    state: { $nin: ['paused', 'stopped'] },
     $expr: { $lte: ['$dueAt', '$$NOW'] },
     $or: [{ owner }, { $expr: { $lte: ['$leaseUntil', '$$NOW'] } }],
   }, [{
@@ -60,6 +62,7 @@ export async function finishTick(job: Lease, session: ClientSession, completed: 
   } else {
     const result = await jobs().updateOne(fence(job), [{
       $set: {
+        state: 'running',
         dueAt: { $add: ['$$NOW', deliveryIntervalMs] },
         leaseUntil: { $add: ['$$NOW', leaseMs] },
         generation: { $add: ['$generation', 1] },
@@ -72,7 +75,27 @@ export async function finishTick(job: Lease, session: ClientSession, completed: 
 }
 
 export async function deferTick(job: Lease) {
-  await jobs().updateOne(fence(job), [{ $set: { dueAt: { $add: ['$$NOW', 1500] } } }]);
+  await jobs().updateOne(fence(job), [{ $set: { state: 'error', dueAt: { $add: ['$$NOW', 1500] } } }]);
+}
+
+export async function simulatorState(_id: Types.ObjectId) {
+  const job = await jobs().findOne({ _id });
+  return job ? job.state ?? 'running' : 'stopped';
+}
+
+export async function controlSimulation(_id: Types.ObjectId, action: 'start' | 'pause' | 'resume' | 'stop') {
+  if (action === 'start' && await scheduleMatch(_id)) return 'scheduled';
+  const state = action === 'pause' ? 'paused' : action === 'stop' ? 'stopped' : 'running';
+  const allowed = action === 'start' ? ['stopped'] : action === 'resume' ? ['paused']
+    : action === 'pause' ? ['running', 'error'] : ['running', 'error', 'paused'];
+  // Revoke the old tick's fence atomically, retaining free-hit and innings state.
+  const result = await jobs().updateOne({ _id, $expr: { $in: [{ $ifNull: ['$state', 'running'] }, allowed] } }, {
+    $set: { state, owner: null, leaseUntil: new Date(0), dueAt: new Date(0) },
+    $inc: { generation: 1 },
+  }, { writeConcern: { w: 'majority' } });
+  if (result.modifiedCount) return action === 'start' ? 'scheduled' : state;
+  if (action === 'start' && await simulatorState(_id) === 'running') return 'already_scheduled';
+  return 'conflict';
 }
 
 export async function releaseOwnership(owner: string) {

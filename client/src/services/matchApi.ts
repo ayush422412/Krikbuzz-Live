@@ -1,10 +1,19 @@
 import { baseApi } from './baseApi';
 
 export type MatchStatus = 'LIVE' | 'UPCOMING' | 'COMPLETED';
+export type SimulatorAction = 'start' | 'pause' | 'resume' | 'stop';
+export interface Player {
+  name: string;
+  role: 'batter' | 'bowler' | 'all-rounder' | 'wicketkeeper';
+  captain: boolean;
+  wicketkeeper: boolean;
+  imageUrl?: string;
+}
 export interface Team {
   name: string;
   code: string;
   logoUrl?: string;
+  players?: Player[];
 }
 
 export interface Match {
@@ -69,7 +78,7 @@ export interface Scoreboard {
   recentDeliveries: Delivery[];
 }
 
-type MatchInput = Pick<Match, 'title' | 'format' | 'teamA' | 'teamB' | 'venue' | 'startTime'>;
+export type MatchInput = Pick<Match, 'title' | 'format' | 'teamA' | 'teamB' | 'venue' | 'startTime'>;
 
 interface MatchPage {
   matches: Match[];
@@ -82,9 +91,27 @@ export const matchApi = baseApi.enhanceEndpoints({ addTagTypes: ['Matches', 'Sco
       query: body => ({ url: 'matches', method: 'POST', body }),
       invalidatesTags: result => result ? ['Matches'] : [],
     }),
-    simulate: build.mutation<{ matchId: string; state: 'scheduled' | 'already_scheduled' }, string>({
-      query: id => ({ url: 'matches/' + encodeURIComponent(id) + '/simulate', method: 'POST' }),
-      invalidatesTags: ['Matches'],
+    overview: build.query<Record<MatchStatus, number>, void>({
+      query: () => 'matches/admin/overview',
+      providesTags: ['Matches'],
+    }),
+    upload: build.mutation<{ url: string }, File>({
+      query: file => ({ url: 'images', method: 'POST', body: file, headers: { 'Content-Type': file.type } }),
+    }),
+    editMatch: build.mutation<Omit<Match, 'innings'>, { id: string; input: MatchInput }>({
+      query: ({ id, input }) => ({ url: 'matches/' + id, method: 'PATCH', body: {
+        ...input, teamA: { ...input.teamA, logoUrl: input.teamA.logoUrl ?? null },
+        teamB: { ...input.teamB, logoUrl: input.teamB.logoUrl ?? null },
+      } }),
+      invalidatesTags: ['Matches', 'Scoreboard'],
+    }),
+    simulation: build.query<{ state: 'running' | 'paused' | 'stopped' | 'completed' | 'error' }, string>({
+      query: id => 'matches/' + id + '/simulate',
+      providesTags: ['Matches'],
+    }),
+    simulate: build.mutation<{ state: string }, { id: string; action: SimulatorAction }>({
+      query: ({ id, action }) => ({ url: 'matches/' + id + '/simulate', method: 'POST', body: { action } }),
+      invalidatesTags: ['Matches', 'Scoreboard'],
     }),
     balls: build.query<{ balls: Delivery[] }, string>({
       query: id => ({ url: 'matches/' + encodeURIComponent(id) + '/balls', params: { since: 0 } }),

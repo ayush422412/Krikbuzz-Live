@@ -94,3 +94,20 @@ export async function listMatches({ status, page, limit }: MatchList) {
   ]);
   return { matches, total };
 }
+
+export function findEditable(id: string) {
+  return Match.findOne(matchFilter(id)).lean();
+}
+
+export function saveEdit(match: Pick<MatchWithInnings, '_id' | 'status' | 'updatedAt'>, input: MatchInput) {
+  const { _id, status, updatedAt } = match;
+  return Match.findOneAndUpdate({ _id, status, updatedAt },
+    { $set: input }, { returnDocument: 'after', runValidators: true }).select('-__v');
+}
+
+export async function overview() {
+  const counts = await Match.aggregate<{ _id: MatchData['status']; count: number }>([
+    { $group: { _id: '$status', count: { $sum: 1 } } },
+  ]);
+  return { LIVE: 0, UPCOMING: 0, COMPLETED: 0, ...Object.fromEntries(counts.map(c => [c._id, c.count])) };
+}

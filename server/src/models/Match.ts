@@ -1,10 +1,22 @@
 import mongoose from 'mongoose';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import { imageRef, playerRoles, squad } from '../validators/matchValidator.ts';
 
-const logoUrl = z.httpUrl();
+const logoUrl = z.union([z.httpUrl(), imageRef]);
+const player = new mongoose.Schema({
+  name: { type: String, required: true, trim: true, maxlength: 200 },
+  role: { type: String, required: true, enum: playerRoles },
+  imageUrl: { type: String, validate: (value: string) => imageRef.safeParse(value).success },
+  captain: { type: Boolean, default: false },
+  wicketkeeper: { type: Boolean, default: false },
+}, { _id: false });
 
 const teamSchema = new mongoose.Schema({
+  players: {
+    type: [player], default: undefined,
+    validate: (value: mongoose.Types.DocumentArray<unknown>) => squad.safeParse(value.toObject()).success,
+  },
   name: { type: String, required: true, trim: true },
   code: { type: String, required: true, trim: true, uppercase: true, match: /^[A-Z0-9]{2,8}$/ },
   logoUrl: {

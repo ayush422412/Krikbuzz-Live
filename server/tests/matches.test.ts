@@ -1,5 +1,13 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import sharp from 'sharp';
+import { bootstrapAdmin } from '../src/services/bootstrapAdmin.ts';
+import { claimDueMatch, scheduleMatch } from '../src/simulator/coordination.ts';
+import { runTick } from '../src/simulator/tick.ts';
+import { connectRedis } from '../src/config/redis.ts';
 import { once } from 'node:events';
 import { after, before, test } from 'node:test';
 import mongoose from 'mongoose';
@@ -24,9 +32,9 @@ let url: string;
 let fan: string;
 let admin: string;
 
-async function request(path: string, status: number, token?: string, body?: unknown) {
+async function request(path: string, status: number, token?: string, body?: unknown, method?: string) {
   const response = await fetch(url + path, {
-    method: body ? 'POST' : 'GET',
+    method: method ?? (body ? 'POST' : 'GET'),
     headers: {
       'Content-Type': 'application/json',
       ...(token && { Authorization: 'Bearer ' + token }),
@@ -70,6 +78,99 @@ test('existing root, health and authentication routes', async () => {
   assert.equal((await request('/api/auth/me', 200, fan)).role, 'fan');
   await request('/api/auth/admin-test', 403, fan);
   await request('/api/auth/admin-test', 200, admin);
+});
+
+test('development bootstrap is idempotent and production requires explicit credentials', async () => {
+  const dev = { NODE_ENV: 'development' };
+  const email = 'admin@krikbuzz.local';
+  await assert.rejects(bootstrapAdmin({ NODE_ENV: 'production' }));
+  await assert.rejects(bootstrapAdmin({ NODE_ENV: 'production', ADMIN_EMAIL: email, ADMIN_PASSWORD: 'Admin@12345' }));
+  await Promise.all([bootstrapAdmin(dev), bootstrapAdmin(dev)]);
+  await bootstrapAdmin({ ...dev, ADMIN_PASSWORD: randomUUID() });
+  assert.equal(await User.countDocuments({ email }), 1);
+  const login = await request('/api/auth/login', 200, undefined, { email, password: 'Admin@12345' });
+  assert.equal(login.user.role, 'admin');
+  assert(!('password' in login.user));
+  await request('/api/auth/login', 401, undefined, { email, password: randomUUID() });
+  await assert.rejects(bootstrapAdmin({ ...dev, ADMIN_EMAIL: 'fan@example.org' }));
+  const override = { NODE_ENV: 'production', ADMIN_EMAIL: 'other@example.org', ADMIN_PASSWORD: randomUUID() };
+  await bootstrapAdmin(override);
+  await request('/api/auth/login', 200, undefined, { email: override.ADMIN_EMAIL, password: override.ADMIN_PASSWORD });
+});
+
+test('squad editing, protected uploads and simulator state transitions', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'krikbuzz-images-'));
+  process.env.IMAGE_DIR = dir;
+  t.after(async () => { delete process.env.IMAGE_DIR; await rm(dir, { recursive: true }); });
+  async function upload(token: string, bytes: Buffer, status: number) {
+    const response = await fetch(url + '/api/images', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'image/png' },
+      body: new Uint8Array(bytes),
+    });
+    assert.equal(response.status, status);
+    return (await response.json()).url as string;
+  }
+  const image = await sharp({ create: { width: 10, height: 10, channels: 3, background: 'red' } }).png().toBuffer();
+  await upload(fan, image, 403);
+  await upload(admin, Buffer.from('invalid'), 400);
+  await upload(admin, Buffer.alloc(2097153), 413);
+  const photo = await upload(admin, image, 201);
+  const replacement = await upload(admin, image, 201);
+  assert.notEqual(photo, replacement);
+  const player = { name: 'A One', role: 'batter', imageUrl: photo };
+  const teamA = { ...fixture.teamA, players: [player, { name: 'A Two', role: 'all-rounder' }] };
+  const teamB = { ...fixture.teamB, players: [{ name: 'B One', role: 'bowler' }, { name: 'B Two', role: 'batter' }] };
+  await request('/api/matches', 400, admin, { ...fixture, teamA: { ...teamA, players: [player, { ...player, name: 'a  ONE' }] } });
+  const match = await request('/api/matches', 201, admin, { ...fixture, teamA, teamB });
+  const id = new mongoose.Types.ObjectId(match._id);
+  const path = '/api/matches/' + match.publicId;
+  const control = path + '/simulate';
+  await request('/api/matches/admin/overview', 403, fan);
+  await request(control, 403, fan);
+  await request(path, 403, fan, { title: 'Change' }, 'PATCH');
+  for (const action of ['start', 'pause', 'resume', 'stop']) await request(control, 403, fan, { action });
+  const edited = await request(path, 200, admin, { venue: 'West', startTime: fixture.startTime, teamA: { logoUrl: null, players: [
+    { ...player, imageUrl: replacement }, teamA.players[1],
+  ] } }, 'PATCH');
+  assert.equal(edited.teamB.players.length, 2);
+  assert.equal((await fetch(url + photo)).status, 404);
+  assert.equal((await fetch(url + replacement)).headers.get('content-type'), 'image/webp');
+  await request(control, 400, admin, { action: 'score' });
+  await request(control, 202, admin, { action: 'start' });
+  const stale = await claimDueMatch(id, 'worker');
+  assert(stale);
+  await request(control, 200, admin, { action: 'pause' });
+  await assert.rejects(runTick(stale));
+  assert.equal(await claimDueMatch(id, 'worker'), null);
+  assert.equal((await request(control, 200, admin)).state, 'paused');
+  await request(control, 200, admin, { action: 'resume' });
+  const lease = await claimDueMatch(id, 'other');
+  assert(lease);
+  if (process.env.REDIS_URL) {
+    const redis = await connectRedis();
+    t.after(() => redis.destroy());
+    const key = 'krikbuzz:tick:' + id;
+    await redis.set(key, 'another-owner', { PX: 2000 });
+    await assert.rejects(runTick(lease), /busy/);
+    assert.equal(await redis.get(key), 'another-owner');
+    await redis.del(key);
+  }
+  await runTick(lease);
+  await request(path, 409, admin, { teamA: { players: [] } }, 'PATCH');
+  await request(control, 200, admin, { action: 'stop' });
+  await scheduleMatch(id);
+  assert.equal(await claimDueMatch(id, 'worker'), null);
+  assert.equal((await request(control, 200, admin)).state, 'stopped');
+  await request(control, 202, admin, { action: 'start' });
+  const restarted = await claimDueMatch(id, 'worker');
+  assert(restarted);
+  await runTick(restarted);
+  const { balls } = await request(path + '/balls', 200);
+  assert.deepEqual(balls.map((b: { seq: number }) => b.seq), [1, 2]);
+  assert.equal(balls[0].batsman, 'A One');
+  assert.equal(balls[0].bowler, 'B One');
+  await Match.deleteOne({ _id: id });
+  await mongoose.connection.db!.collection('match_simulations').deleteOne({ _id: id });
 });
 
 test('simulation requires admin and schedules one durable job across both identifiers', async () => {

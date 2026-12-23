@@ -3,9 +3,13 @@ import { ZodError } from 'zod';
 import { createMatch, getBalls, getMatch, listMatches, scoreboard, simulate } from '../controllers/matchController.ts';
 import { authenticate } from '../middleware/authenticate.ts';
 import { authorize } from '../middleware/authorize.ts';
+import { editMatch, overview, simulationStatus } from '../controllers/matchController.ts';
 
 const router = Router();
 router.get('/', listMatches);
+router.get('/admin/overview', authenticate, authorize('admin'), overview);
+router.patch('/:id', authenticate, authorize('admin'), editMatch);
+router.get('/:id/simulate', authenticate, authorize('admin'), simulationStatus);
 router.get('/:id/balls', getBalls);
 router.get('/:id/scoreboard', scoreboard);
 router.post('/:id/simulate', authenticate, authorize('admin'), simulate);

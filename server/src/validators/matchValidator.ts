@@ -3,20 +3,37 @@ import { z } from 'zod';
 export const matchIdentifier = z.string().max(128).regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/, 'Invalid match ID.');
 
 const text = z.string().trim().min(1).max(200);
+export const playerRoles = ['batter', 'bowler', 'all-rounder', 'wicketkeeper'] as const;
+export const imageRef = z.string().regex(/^\/api\/images\/[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\.webp$/);
+export const squad = z.array(z.strictObject({
+  name: text.transform(name => name.replace(/\s+/g, ' ')),
+  role: z.enum(playerRoles),
+  captain: z.boolean().default(false),
+  wicketkeeper: z.boolean().default(false),
+  imageUrl: imageRef.optional(),
+})).max(11).refine(players => new Set(players.map(p => p.name.toLowerCase())).size === players.length,
+  'Player names must be unique within a team.').refine(players => players.filter(p => p.captain).length <= 1,
+  'Choose only one captain per team.');
 const team = z.strictObject({
   name: text,
   code: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{2,8}$/),
-  logoUrl: z.httpUrl().optional(),
+  logoUrl: z.union([z.httpUrl(), imageRef]).optional(),
+  players: squad.optional(),
 });
 
-export const createMatchSchema = z.strictObject({
+const matchFields = z.strictObject({
   title: text,
   format: z.enum(['T20', 'ODI', 'TEST']),
   teamA: team,
   teamB: team,
   venue: text,
   startTime: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-}).refine(({ teamA, teamB }) =>
+});
+export const editMatchSchema = matchFields.partial().extend({
+  teamA: team.partial().extend({ logoUrl: team.shape.logoUrl.nullable() }).optional(),
+  teamB: team.partial().extend({ logoUrl: team.shape.logoUrl.nullable() }).optional(),
+}).refine(input => Object.keys(input).length > 0, 'Enter match details.');
+export const createMatchSchema = matchFields.refine(({ teamA, teamB }) =>
   teamA.code !== teamB.code && teamA.name.toLowerCase() !== teamB.name.toLowerCase(),
   'Teams must have different names and codes.');
 

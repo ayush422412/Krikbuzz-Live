@@ -7,11 +7,13 @@ import { notFound } from './middleware/notFound.ts';
 import rootRouter from './routes/root.ts';
 import authRouter from './routes/auth.ts';
 import matchesRouter from './routes/matches.ts';
+import images from './routes/images.ts';
 
 const app = express();
 
 app.use(helmet());
 app.use(cors({ origin: origins }));
+app.use('/api/images', images);
 app.use(express.json());
 app.use('/', rootRouter);
 app.use('/api/auth', authRouter);
