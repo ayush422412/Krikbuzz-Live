@@ -2,6 +2,12 @@
 
 ## Phase 6 – Frontend
 
+**Prompt 6 – Live match updates and reconnection completed**
+
+- Added Socket.IO Client in `client/package.json` and its lockfile. `client/src/hooks/useLiveMatch.ts` opens one authenticated connection per active match page on `/ws`. The match ID and last processed sequence tell the server which room to join and where to resume. Retries back off to 15 seconds.
+- Updated `client/src/pages/MatchCentre.tsx` and `client/src/services/matchApi.ts` to show connection status, append ordered deliveries, ignore duplicates and refresh the scoreboard after replay and live balls. Leaving the match clears listeners and retries.
+- Type checking and production build passed. Chrome connected at sequence 1, received ball 2, missed two balls during a forced outage and reconnected with `since=2`. The feed through ball 5 matched persisted history and the scoreboard matched the API. A repeated event added no row. The server had one active viewer and zero after navigation.
+
 **Prompt 5 – Ball-by-ball feed completed**
 
 - Added `client/src/components/BallFeed.tsx` and updated `pages/MatchCentre.tsx` and `services/matchApi.ts` under `client/src`. The feed reads `/balls?since=0`, removes repeated sequences and displays the latest 12 balls first. Older deliveries expand from the cached history. Refresh updates both the scoreboard and feed.

@@ -1,0 +1,94 @@
+import { useEffect, useEffectEvent, useState } from 'react';
+import { useDispatch } from 'react-redux';
+import { io, type Socket } from 'socket.io-client';
+import type { AppDispatch } from '../app/store';
+import { logout } from '../features/auth/authSlice';
+import { session } from '../features/auth/session';
+import { matchApi, type Delivery } from '../services/matchApi';
+
+interface Cursor { matchId: string; seq: number }
+interface Ball extends Cursor {
+  type: 'ball';
+  inningsId: string;
+  delivery: Omit<Delivery, 'matchId' | 'inningsId' | 'seq'>;
+}
+interface Events {
+  ball: (event: Ball) => void;
+  'replay:complete': (cursor: Cursor) => void;
+}
+
+export function useLiveMatch(id: string, historySeq: number, matchId?: string) {
+  const dispatch = useDispatch<AppDispatch>();
+  const snapshotSeq = useEffectEvent(() => historySeq);
+  const [status, setStatus] = useState('Connecting…');
+
+  useEffect(() => {
+    if (!matchId) return;
+    let processed = snapshotSeq();
+    const latest = () => Math.max(processed, snapshotSeq());
+    let socket: Socket<Events>;
+    let retry: number | undefined;
+    let delay = 1000;
+    const refresh = () => dispatch(matchApi.util.invalidateTags([{ type: 'Scoreboard', id }]));
+
+    function close() {
+      socket.removeAllListeners();
+      socket.disconnect();
+    }
+
+    function reconnect() {
+      close();
+      setStatus('Disconnected · Reconnecting…');
+      retry = window.setTimeout(connect, delay);
+      delay = Math.min(delay * 2, 15000);
+    }
+
+    function connect() {
+      setStatus('Connecting…');
+      let synced = false;
+      socket = io(new URL(import.meta.env.VITE_API_BASE_URL, location.origin).origin, {
+        path: '/ws', transports: ['websocket'], auth: { token: session.read() },
+        query: { matchId, since: latest() }, reconnection: false, forceNew: true,
+        autoConnect: false, timeout: 10000,
+      });
+      socket.on('connect', () => setStatus('Syncing deliveries…'));
+      socket.on('connect_error', error => {
+        if (error.message === 'Unauthorized') {
+          close();
+          dispatch(logout());
+        } else reconnect();
+      });
+      socket.on('disconnect', reconnect);
+      socket.on('ball', event => {
+        const { seq, inningsId, delivery } = event;
+        if (event.type !== 'ball' || event.matchId !== matchId || !Number.isSafeInteger(seq)) return;
+        const cursor = latest();
+        if (seq <= cursor) return;
+        if (seq !== cursor + 1) return reconnect();
+        dispatch(matchApi.util.updateQueryData('balls', id, history => {
+          if ((history.balls.at(-1)?.seq ?? 0) < seq) {
+            history.balls.push({ ...delivery, matchId: event.matchId, inningsId, seq });
+          }
+        }));
+        processed = seq;
+        if (synced) refresh();
+      });
+      socket.on('replay:complete', cursor => {
+        if (cursor.matchId !== matchId || cursor.seq > latest()) return reconnect();
+        synced = true;
+        delay = 1000;
+        setStatus('Connected');
+        refresh();
+      });
+      socket.connect();
+    }
+
+    connect();
+    return () => {
+      window.clearTimeout(retry);
+      close();
+    };
+  }, [id, matchId, dispatch]);
+
+  return matchId ? status : null;
+}

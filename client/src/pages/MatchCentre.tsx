@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router';
 import MatchList from '../components/MatchList';
 import Scoreboard from '../components/Scoreboard';
 import BallFeed from '../components/BallFeed';
+import { useLiveMatch } from '../hooks/useLiveMatch';
 import { useBallsQuery, useScoreboardQuery } from '../services/matchApi';
 import type { RootState } from '../app/store';
 
@@ -76,12 +77,16 @@ export function MatchCentre() {
     refetchOnMountOrArgChange: true,
   });
   const history = useBallsQuery(id, { refetchOnMountOrArgChange: true });
+  const connection = useLiveMatch(id, history.currentData?.balls.at(-1)?.seq ?? 0,
+    history.currentData && currentData?.match.status !== 'COMPLETED'
+    ? currentData?.match._id : undefined);
   const refreshing = isFetching || history.isFetching;
   return (
     <section className="space-y-4">
       <Link to="/matches" className="font-semibold underline">← All matches</Link>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-3xl font-bold">Match centre</h1>
+        {connection && <p role="status" className="text-sm font-semibold">{connection}</p>}
         <button className="min-h-11 rounded-xl border border-slate-400 px-4 font-semibold disabled:opacity-60"
           disabled={refreshing} onClick={() => { refetch(); history.refetch(); }}>
           {refreshing ? 'Refreshing…' : error || history.isError ? 'Retry' : 'Refresh'}

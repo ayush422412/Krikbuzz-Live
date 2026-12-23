@@ -74,13 +74,17 @@ interface MatchPage {
   pagination: { page: number; total: number; totalPages: number; limit: number };
 }
 
-export const matchApi = baseApi.enhanceEndpoints({ addTagTypes: ['Matches'] }).injectEndpoints({
+export const matchApi = baseApi.enhanceEndpoints({ addTagTypes: ['Matches', 'Scoreboard'] }).injectEndpoints({
   endpoints: build => ({
     balls: build.query<{ balls: Delivery[] }, string>({
       query: id => ({ url: 'matches/' + encodeURIComponent(id) + '/balls', params: { since: 0 } }),
       transformResponse: ({ balls }: { balls: Delivery[] }) => {
         const unique = new Map(balls.map(ball => [ball.seq, ball]));
         return { balls: [...unique.values()].sort((a, b) => a.seq - b.seq) };
+      },
+      // A manual refresh may have started before a live ball was committed.
+      merge(current, response) {
+        if (response.balls.length >= current.balls.length) return response;
       },
     }),
     matches: build.query<MatchPage, { page: number; limit: number; status?: MatchStatus }>({
@@ -90,7 +94,7 @@ export const matchApi = baseApi.enhanceEndpoints({ addTagTypes: ['Matches'] }).i
     }),
     scoreboard: build.query<Scoreboard, string>({
       query: id => 'matches/' + encodeURIComponent(id) + '/scoreboard',
-      providesTags: ['Matches'],
+      providesTags: (_data, _error, id) => ['Matches', { type: 'Scoreboard', id }],
     }),
   }),
 });
