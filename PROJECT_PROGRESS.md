@@ -2,6 +2,13 @@
 
 ## Phase 8 – Fan chat
 
+**Prompt 5 – Integration verified. All five implementation prompts are complete.**
+
+- Extended `server/tests/sockets.test.ts` with a two-server Redis test. A fan signed up and logged in over HTTP, joined a match and exchanged messages with another authenticated fan. Both sockets received each saved message once, including concurrent sends. Database history matched the conversation. Spoofed identities, blocked messages, provider errors and excess sends produced no chat entries. Switching rooms kept the conversations separate.
+- Extended `client/tests/chat.test.ts` to cover live messages arriving between reconnect pages. The merged list kept the reply, removed duplicates and ignored a late event from another match.
+- All 83 backend tests and 5 frontend tests passed without skips. Both TypeScript checks and production builds passed. Headless Chrome verified login, match listing, scoreboard, ball replay, prediction locking and scoring, rankings, chat history after refresh, pagination, send errors, fan and admin controls and match switching. Layout checks covered 360, 768 and 1366 pixels.
+- The tests used isolated MongoDB data, Redis and controlled OpenAI responses. Live classification remains unverified because the local server has no `OPENAI_API_KEY`. Without it, sending returns 503 and history remains readable.
+
 **Prompt 4 – Fan chat interface completed**
 
 - Added `MatchChat.tsx`, `chatApi.ts` and `chatHistory.ts`. Updated `MatchCentre.tsx` and `useLiveMatch.ts`. The match page shows names, local times, messages and older pages. Only fans see the composer. The POST sends only text. Failed sends preserve the draft and explain moderation, rate limits or service failures.

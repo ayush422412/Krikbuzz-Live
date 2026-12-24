@@ -258,6 +258,80 @@ test('Redis adapter sends chat once across servers and respects room departures'
     for (const viewer of [local, remote, outside]) viewer.client.close();
   });
 
+test('two signed-in fans share moderated chat across servers with one quota per user',
+  { skip: !process.env.REDIS_URL, timeout: 20000 }, async t => {
+    const provider = await moderationFixture(t);
+    const channel = 'krikbuzz:chat:test:' + randomUUID();
+    const a = await setup(t, deliveryEvents, channel);
+    const b = await setup(t, new BallBus(), channel);
+    const match = await fixture();
+    const other = await fixture();
+    const credentials = { email: randomUUID() + '@example.org', password: randomUUID() };
+    const signup = await fetch('http://' + a.host + '/api/auth/signup', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...credentials, name: 'Reader' }),
+    });
+    assert.equal(signup.status, 201);
+    const login = await fetch('http://' + b.host + '/api/auth/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(credentials),
+    });
+    assert.equal(login.status, 200);
+    const { token, user } = await login.json();
+    const peer = await registerUser({ name: 'Responder', email: randomUUID() + '@example.org', password: randomUUID() });
+    const sender = await watchMatch(a.host, match.publicId, token);
+    const recipient = await watchMatch(b.host, match.id, peer.token);
+    const outside = await watchMatch(b.host, other.id, token);
+    t.after(() => { for (const viewer of [sender, recipient, outside]) viewer.client.close(); });
+
+    const attempt = (id: string, body: object) => fetch('http://' + b.host + '/api/matches/' + id + '/chat', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    assert.equal((await attempt(match.id, { text: 'Spoof', userId: peer.user.id })).status, 400);
+    assert.equal(provider.bodies.length, 0);
+    provider.mode = 'block';
+    assert.equal((await attempt(match.id, { text: 'I will hurt you' })).status, 422);
+    provider.mode = 'error';
+    assert.equal((await attempt(match.id, { text: 'Unavailable' })).status, 503);
+    assert.equal(await Chat.countDocuments({ matchId: match.id }), 0);
+
+    provider.mode = 'allow';
+    const first = await postChat(a.host, match.publicId, 'Was that a four?', token);
+    await until(() => recipient.messages.length > 0);
+    assert.deepEqual(recipient.messages, [first]);
+    const reply = await postChat(b.host, match.id, 'Yes, just past cover.', peer.token);
+    assert.deepEqual(first.sender, { name: user.name });
+    assert.deepEqual(reply.sender, { name: peer.user.name });
+    await until(() => sender.messages.length > 1);
+    assert.deepEqual(sender.messages, [first, reply]);
+    const batch = await Promise.all([a, b, a, b].map(({ host }, i) =>
+      postChat(host, match.id, 'Shot number ' + i, token)));
+    const limited = await attempt(other.id, { text: 'Over limit' });
+    assert.equal(limited.status, 429);
+    assert.match(limited.headers.get('retry-after') ?? '', /^(?:[1-9]|10)$/);
+    assert.equal(provider.bodies.length, 8);
+    assert.equal(await Chat.countDocuments({ matchId: match.id, userId: user.id }), 5);
+    assert.equal(await Chat.countDocuments({ matchId: other.id }), 0);
+    await until(() => sender.messages.length >= 6 && recipient.messages.length >= 6);
+    const ordered = (items: ChatMessage[]) => [...items].sort((x, y) =>
+      x.createdAt.localeCompare(y.createdAt) || x.id.localeCompare(y.id));
+    const expected = ordered([first, reply, ...batch]);
+    const history = await fetch('http://' + b.host + '/api/matches/' + match.publicId + '/chat');
+    assert.deepEqual(await history.json(), { messages: expected, nextCursor: null });
+    assert.deepEqual(ordered(sender.messages), expected);
+    assert.deepEqual(ordered(recipient.messages), expected);
+    assert.deepEqual(outside.messages, []);
+
+    // The other fan can still send, and only the new room gets the message.
+    assert.equal((await roomRequest(recipient.client, 'match:leave', { matchId: match.id })).ok, true);
+    assert.equal((await roomRequest(recipient.client, 'match:join', { matchId: other.id })).ok, true);
+    const next = await postChat(a.host, other.id, 'New match', peer.token);
+    await until(() => outside.messages.length > 0 && recipient.messages.length > 6);
+    assert.deepEqual(outside.messages, [next]);
+    assert.deepEqual(recipient.messages.slice(6), [next]);
+    assert.deepEqual(ordered(sender.messages), expected);
+  });
+
 test('moderation blocks threats and fails closed before storage or socket broadcast', async t => {
   const provider = await moderationFixture(t);
   const { host } = await setup(t);

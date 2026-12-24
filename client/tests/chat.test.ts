@@ -32,6 +32,22 @@ test('initial read loads one page, reconnect continues past overlapping live eve
   assert.deepEqual(merged.map(item => item.id), ['a', 'b', 'c', 'd']);
 });
 
+test('new messages arriving between reconnect pages survive the history merge in timestamp order', async () => {
+  const missed = message('b');
+  const live = { ...message('a'), createdAt: '2026-12-24T12:00:01.000Z' };
+  const reply = { ...message('c'), createdAt: '2026-12-24T12:00:02.000Z' };
+  let visible: ChatMessage[] = [];
+  const result = await recoverHistory(async before => {
+    if (!before) return { messages: [live], nextCursor: 'older' };
+    // Late delivery from the previous room, a reply, and a duplicate socket event.
+    visible = mergeMessages('one', visible, [message('z', 'two'), reply, live]);
+    return { messages: [missed], nextCursor: null };
+  }, null);
+  visible = mergeMessages('one', visible, result.messages);
+  assert.deepEqual(visible, [missed, live, reply]);
+  assert.deepEqual(mergeMessages('one', visible, [reply]), visible);
+});
+
 test('empty history and failed history requests are distinct', async () => {
   const empty = await recoverHistory(async () => ({ messages: [], nextCursor: null }), null);
   assert.deepEqual(empty, { messages: [], newest: null, nextCursor: null });
