@@ -2,7 +2,17 @@ import { transaction } from '../repositories/deliveryRepository.ts';
 import * as repository from '../repositories/predictionRepository.ts';
 import { nextBall } from '../scoring/overs.ts';
 import { matchIdentifier } from '../validators/matchValidator.ts';
-import { predictionSchema } from '../validators/predictionValidator.ts';
+import { leaderboardQuery, predictionSchema } from '../validators/predictionValidator.ts';
+import { resolveMatchId } from '../repositories/matchRepository.ts';
+import { cachedRankings } from './leaderboardCache.ts';
+
+export async function leaderboard(id: string, query: unknown) {
+  const { page, limit } = leaderboardQuery.parse(query);
+  const match = await resolveMatchId(matchIdentifier.parse(id));
+  if (!match) return null;
+  const load = () => repository.rankings(match._id, page, limit);
+  return page === 1 && limit === 20 ? cachedRankings(match._id, load) : load();
+}
 
 export class PredictionError extends Error {
   readonly status: number;

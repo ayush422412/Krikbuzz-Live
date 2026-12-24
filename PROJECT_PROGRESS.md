@@ -2,6 +2,13 @@
 
 ## Phase 7 – Predictions and leaderboard
 
+**Prompt 3 – Match leaderboard completed**
+
+- Added `GET /api/matches/:id/leaderboard` to the match router and prediction controller, service, repository and validator. Public IDs and MongoDB IDs resolve to one match. The exact `demo` ID never includes other matches.
+- MongoDB groups scored predictions by user and returns `leaderboard` entries with `rank`, `userId`, `name`, `points`, `exactPredictions` and `predictionsScored`. Only the display name is read from the user profile. Equal scores share competition ranks (1, 1, 3). User ID sorts ties before pagination. The `pagination` object reports page, limit, total and totalPages. Default page size is 20, maximum 100.
+- Added a scored-only match/user/points index in `Prediction.ts`. The default first page uses a three-second Redis cache in `leaderboardCache.ts`. The scoring worker clears it after settlement. A conditional write prevents old requests from refilling invalidated pages. Other pages and Redis failures use MongoDB directly. If invalidation fails a cached page may lag by up to three seconds.
+- Extended `server/tests/predictions.test.ts` for empty and tied rankings, pagination, public fields, pending picks, match isolation, invalid requests, cache invalidation and fallback. Backend type checking, production build and all 71 tests passed.
+
 **Prompt 2 – Prediction locking and automatic scoring completed**
 
 - The existing submission transaction and delivery allocation both write the same match. A competing transaction retries against current history. The first recorded delivery locks its one-based over, including a wide or no-ball.

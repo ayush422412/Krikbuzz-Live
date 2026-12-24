@@ -4,6 +4,7 @@ import Innings from '../models/Innings.ts';
 import Match from '../models/Match.ts';
 import Prediction, { type PredictionData } from '../models/Prediction.ts';
 import OverResult from '../models/OverResult.ts';
+import User from '../models/User.ts';
 import type { PredictionInput } from '../validators/predictionValidator.ts';
 import { matchFilter } from './matchRepository.ts';
 
@@ -57,4 +58,45 @@ export function finishResult(_id: Types.ObjectId, totalRuns: number, bucket: Pre
 
 export function deferResult(_id: Types.ObjectId) {
   return OverResult.updateOne({ _id, scored: false }, { $set: { updatedAt: new Date() } });
+}
+
+export interface Ranking {
+  rank: number;
+  userId: string;
+  name: string;
+  points: number;
+  exactPredictions: number;
+  predictionsScored: number;
+}
+
+export async function rankings(matchId: Types.ObjectId, page: number, limit: number) {
+  const [result] = await Prediction.aggregate<{ leaderboard: Ranking[]; counts: { total: number }[] }>([
+    { $match: { matchId, status: 'scored' } },
+    { $group: {
+      _id: '$userId',
+      points: { $sum: '$points' },
+      exactPredictions: { $sum: { $cond: [{ $eq: ['$points', 10] }, 1, 0] } },
+      predictionsScored: { $sum: 1 },
+    } },
+    { $lookup: {
+      from: User.collection.name, localField: '_id', foreignField: '_id',
+      pipeline: [{ $project: { _id: 0, name: 1 } }], as: 'profile',
+    } },
+    { $unwind: '$profile' },
+    // Rank by points alone. Break display ties only after assigning shared ranks.
+    { $setWindowFields: { sortBy: { points: -1 }, output: { rank: { $rank: {} } } } },
+    { $sort: { points: -1, _id: 1 } },
+    { $facet: {
+      counts: [{ $count: 'total' }],
+      leaderboard: [
+        { $skip: (page - 1) * limit }, { $limit: limit },
+        { $project: {
+          _id: 0, userId: { $toString: '$_id' }, name: '$profile.name',
+          rank: 1, points: 1, exactPredictions: 1, predictionsScored: 1,
+        } },
+      ],
+    } },
+  ]).allowDiskUse(true);
+  const total = result.counts[0]?.total ?? 0;
+  return { leaderboard: result.leaderboard, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } };
 }

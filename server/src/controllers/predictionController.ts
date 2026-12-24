@@ -1,6 +1,12 @@
 import type { Request, Response } from 'express';
 import * as predictions from '../services/predictionService.ts';
 
+export async function leaderboard(req: Request<{ id: string }>, res: Response) {
+  const result = await predictions.leaderboard(req.params.id, req.query);
+  if (!result) return res.status(404).json({ error: 'Match not found.' });
+  res.json(result);
+}
+
 export async function submitPrediction(req: Request<{ id: string }>, res: Response) {
   if (!req.user) return res.status(401).json({ error: 'Authentication required.' });
   try {

@@ -16,6 +16,8 @@ import User from '../src/models/User.ts';
 import { registerUser } from '../src/services/authService.ts';
 import { persistDelivery } from '../src/services/deliveryService.ts';
 import { connectTestDatabase } from './database.ts';
+import { connectRedis, redisClient } from '../src/config/redis.ts';
+import { cachedRankings } from '../src/services/leaderboardCache.ts';
 
 const dbName = 'predictions_test_' + randomUUID();
 const pick = { innings: 1, over: 2, bucket: '6-10' } as const;
@@ -45,6 +47,7 @@ before(async () => {
 });
 
 after(async () => {
+  if (redisClient?.isOpen) redisClient.destroy();
   server?.close();
   if (mongoose.connection.name === dbName) await mongoose.connection.dropDatabase();
   await mongoose.disconnect();
@@ -73,8 +76,19 @@ function post(id: string, body: unknown = pick, token = fan.token) {
   });
 }
 
-test('shared demo and normal matches accept independent fan picks and reject duplicate aliases', async () => {
-  const { match } = await fixture('demo');
+async function rankings(id: string, query = '', status = 200) {
+  const response = await fetch(base + id + '/leaderboard' + query);
+  assert.equal(response.status, status);
+  return response.json();
+}
+
+async function dotOver(ball: Awaited<ReturnType<typeof fixture>>['ball']) {
+  for (let i = 0; i < 6; i++) await persistDelivery(ball, randomUUID());
+  await scorePendingOvers();
+}
+
+test('shared demo and normal matches reject duplicate aliases and keep separate rankings', async () => {
+  const { match, ball } = await fixture('demo');
   const response = await post('demo');
   assert.equal(response.status, 201);
   const { prediction } = await response.json();
@@ -88,6 +102,79 @@ test('shared demo and normal matches accept independent fan picks and reject dup
   const normal = await fixture();
   const results = await Promise.all([post(normal.match.publicId), post(normal.match.id)]);
   assert.deepEqual(results.map(r => r.status).sort(), [201, 409]);
+  assert.deepEqual((await rankings('demo')).leaderboard, []);
+  assert.equal((await post('demo', { ...pick, over: 1 })).status, 201);
+  await dotOver(ball);
+  const demo = await rankings('demo');
+  assert.deepEqual(demo.leaderboard, [{
+    rank: 1, userId: fan.user.id, name: fan.user.name, points: 3, predictionsScored: 1, exactPredictions: 0,
+  }]);
+  assert.deepEqual(await rankings(match.id), demo);
+  assert.deepEqual((await rankings(normal.match.id)).leaderboard, []);
+  assert.equal((await post(normal.match.id, { ...pick, over: 1, bucket: '0-5' })).status, 201);
+  await dotOver(normal.ball);
+  assert.equal((await rankings(normal.match.publicId)).leaderboard[0].points, 10);
+  assert.deepEqual(await rankings('demo'), demo);
+});
+
+test('leaderboard rejects unknown matches and invalid pagination', async () => {
+  const { match } = await fixture();
+  await rankings('bad%20id', '', 400);
+  await rankings('unknown', '', 404);
+  await rankings(new mongoose.Types.ObjectId().toString(), '', 404);
+  for (const query of ['page=0', 'limit=101', 'limit=-1', 'status=LIVE', 'page=2.5']) {
+    await rankings(match.id, '?' + query, 400);
+  }
+  assert.deepEqual(await rankings(match.id), {
+    leaderboard: [], pagination: { page: 1, limit: 20, total: 0, totalPages: 0 },
+  });
+});
+
+test('points aggregate per fan, ties span pages, and responses contain only public fields', async () => {
+  const { match, ball } = await fixture();
+  const [peer, third, pending] = await Promise.all([account('Peer'), account('Third'), account('Pending')]);
+  const tied = [fan, peer].sort((a, b) => a.user.id.localeCompare(b.user.id));
+  for (const viewer of [...tied, third]) {
+    for (const over of [1, 2]) {
+      const bucket = viewer === third ? '11+' : over === 1 ? '0-5' : '6-10';
+      assert.equal((await post(match.id, { ...pick, over, bucket }, viewer.token)).status, 201);
+    }
+  }
+  assert.equal((await post(match.id, { ...pick, over: 3 }, pending.token)).status, 201);
+  await dotOver(ball);
+  await dotOver({ ...ball, striker: ball.nonStriker, nonStriker: ball.striker });
+  const expected = [...tied, third].map(({ user }, index) => ({
+    name: user.name, userId: user.id, points: index === 2 ? 0 : 13,
+    rank: index === 2 ? 3 : 1, exactPredictions: index === 2 ? 0 : 1, predictionsScored: 2,
+  }));
+  assert.deepEqual((await rankings(match.id)).leaderboard, expected);
+  for (const page of [1, 2, 3, 4]) {
+    assert.deepEqual(await rankings(match.publicId, '?limit=1&page=' + page), {
+      leaderboard: expected.slice(page - 1, page), pagination: { page, limit: 1, total: 3, totalPages: 3 },
+    });
+  }
+});
+
+test('scoring clears cached pages and prevents stale in-flight fills', { skip: !process.env.REDIS_URL }, async () => {
+  const redis = await connectRedis();
+  const { match, ball } = await fixture();
+  const key = 'krikbuzz:leaderboard:v1:' + match.id;
+  assert.equal((await post(match.id, { ...pick, over: 1 })).status, 201);
+  const empty = await rankings(match.id);
+  assert.deepEqual(JSON.parse((await redis.get(key))!), empty);
+  await dotOver(ball);
+  assert.equal(await redis.get(key), null);
+  await cachedRankings(match._id, async () => {
+    await redis.del(key);
+    return empty;
+  });
+  assert.equal(await redis.get(key), null);
+  const updated = await rankings(match.id);
+  assert.equal(updated.leaderboard[0].points, 3);
+  assert.deepEqual(await rankings(match.publicId), updated);
+  await redis.del(key);
+  redis.destroy();
+  assert.deepEqual(await rankings(match.id), updated);
 });
 
 test('authentication, strict payload, match identifier and format checks', async () => {

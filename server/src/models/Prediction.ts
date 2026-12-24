@@ -28,5 +28,6 @@ const predictionSchema = new Schema<PredictionData>({
 
 predictionSchema.index({ userId: 1, matchId: 1, innings: 1, over: 1 }, { unique: true });
 predictionSchema.index({ matchId: 1, innings: 1, over: 1 });
+predictionSchema.index({ matchId: 1, userId: 1, points: 1 }, { partialFilterExpression: { status: 'scored' } });
 
 export default mongoose.model('Prediction', predictionSchema);

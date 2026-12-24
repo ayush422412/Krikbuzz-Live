@@ -1,6 +1,7 @@
 import { buckets, type PredictionData } from '../models/Prediction.ts';
 import * as repository from '../repositories/predictionRepository.ts';
 import { logger } from '../utils/logger.ts';
+import { invalidateRankings } from './leaderboardCache.ts';
 
 type Bucket = PredictionData['bucket'];
 
@@ -24,6 +25,7 @@ export async function scorePendingOvers() {
         await repository.award(result, bucket, pointsFor(bucket, actual));
       }
       await repository.finishResult(result._id, total, actual);
+      await invalidateRankings(result.matchId);
     } catch (error) {
       logger.warn({ resultId: result._id, type: error instanceof Error ? error.name : 'Unknown' },
         'Over scoring deferred');
