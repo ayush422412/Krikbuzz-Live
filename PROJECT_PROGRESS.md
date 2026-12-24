@@ -2,6 +2,13 @@
 
 ## Phase 8 – Fan chat
 
+**Prompt 2 – Real-time match chat completed**
+
+- Updated `chatController.ts`, `chatService.ts` and `sockets/index.ts`. Added `sockets/chatBroadcast.ts`. After MongoDB saves a message, the HTTP handler publishes the same message returned by the POST as `chat:message` with `id`, `matchId`, `text`, `createdAt` and `sender.name`. Clients cannot submit messages over Socket.IO.
+- The existing authenticated `/ws` connection joins `match:<MongoDB ID>`. The public ID `demo` maps to the same room as its database ID. One room emit uses the existing Redis adapter when configured. No separate chat subscription or ball event changes.
+- On reconnect, rejoin the match before fetching chat history. Follow `nextCursor` back to a known message and merge by message ID to avoid duplicates. Live delivery is best effort during outages. The test client verified recovery using the HTTP API. Browser integration follows in Prompt 4.
+- Extended `server/tests/sockets.test.ts` for two fans, spoofed events, isolated rooms, failed inserts, missed history, overlapping messages, room departure and two Redis-connected servers. TypeScript, the backend build and all 79 backend tests passed with no skips, including authentication and ball replay.
+
 **Prompt 1 – Chat model and HTTP APIs completed**
 
 - Added `Chat.ts`, `chatValidator.ts`, `chatRepository.ts`, `chatService.ts` and `chatController.ts`. Registered both routes in `server/src/routes/matches.ts`. Demo and normal matches resolve to their MongoDB IDs.

@@ -5,13 +5,14 @@ import { logger } from '../utils/logger.ts';
 import { authenticateSocket, type SocketData } from './authenticate.ts';
 import { registerMatchRooms, type MatchRoomEvents } from './matchRooms.ts';
 import { registerBallBroadcast, type BallEvents } from './ballBroadcast.ts';
+import { registerChatBroadcast, type ChatEvents } from './chatBroadcast.ts';
 import { prepareReplay, type ReplayEvents } from './replay.ts';
 import { startReplay } from './matchFeed.ts';
 import { attemptLimit, protectSocket } from './limits.ts';
 import { deliveryEvents, type CommittedBall } from '../services/deliveryTransaction.ts';
 
 type ClientEvents = MatchRoomEvents;
-type ServerEvents = BallEvents & ReplayEvents;
+type ServerEvents = BallEvents & ReplayEvents & ChatEvents;
 interface InterServerEvents {
   'match:committed': (ball: CommittedBall) => void;
 }
@@ -47,6 +48,7 @@ export function attachSocketServer(server: HttpServer, bus = deliveryEvents): Li
   });
   io.use(prepareReplay);
   registerBallBroadcast(io, bus);
+  registerChatBroadcast(io);
   io.on('connection', handleConnection);
   return io;
 }

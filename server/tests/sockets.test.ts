@@ -13,6 +13,8 @@ import User from '../src/models/User.ts';
 import Match from '../src/models/Match.ts';
 import Innings from '../src/models/Innings.ts';
 import Delivery from '../src/models/Delivery.ts';
+import Chat from '../src/models/Chat.ts';
+import type { ChatMessage } from '../src/services/chatService.ts';
 import Prediction from '../src/models/Prediction.ts';
 import { scorePendingOvers } from '../src/services/predictionScoring.ts';
 import { persistDelivery } from '../src/services/deliveryService.ts';
@@ -126,11 +128,13 @@ async function roomRequest(client: WebSocket, event: keyof MatchRoomEvents, payl
 async function watchMatch(host: string, matchId: string, token = fan.token) {
   const { client } = await connect(host, { token });
   const balls: CommittedBall[] = [];
+  const messages: ChatMessage[] = [];
   client.addEventListener('message', message => {
     const packet = String(message.data);
     if (!packet.startsWith('42[')) return;
-    const [name, ball] = JSON.parse(packet.slice(2));
-    if (name === 'ball') balls.push(ball);
+    const [name, payload] = JSON.parse(packet.slice(2));
+    if (name === 'ball') balls.push(payload);
+    if (name === 'chat:message') messages.push(payload);
   });
   assert.equal((await roomRequest(client, 'match:join', { matchId })).ok, true);
   // An ordered ACK after the writes drains earlier packets without timing sleeps.
@@ -146,8 +150,109 @@ async function watchMatch(host: string, matchId: string, token = fan.token) {
     client.send('422' + JSON.stringify(['match:join', { matchId }]));
     await ack;
   }
-  return { balls, flush, client };
+  return { balls, messages, flush, client };
 }
+
+async function postChat(host: string, matchId: string, text: string, token = fan.token) {
+  const response = await fetch('http://' + host + '/api/matches/' + matchId + '/chat', {
+    method: 'POST', body: JSON.stringify({ text }),
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+  });
+  assert.equal(response.status, 201);
+  const { message } = await response.json();
+  assert.equal(message.text, text);
+  assert.equal((await Chat.findById(message.id).orFail()).text, text);
+  return message as ChatMessage;
+}
+
+test('demo chat only delivers saved HTTP messages and recovers overlapping history after reconnect',
+  { timeout: 15000 }, async t => {
+    const { host } = await setup(t);
+    const demo = await fixture('demo');
+    t.after(async () => {
+      await Chat.deleteMany({ matchId: demo._id });
+      await demo.deleteOne();
+    });
+    const peer = await registerUser({ name: 'Peer', email: randomUUID() + '@example.org', password: randomUUID() });
+    const a = await watchMatch(host, 'demo');
+    const b = await watchMatch(host, demo.id, peer.token);
+    const other = await watchMatch(host, (await fixture()).id);
+    a.client.send('42' + JSON.stringify(['chat:message', { text: 'Spoof', matchId: demo.id }]));
+    await a.flush();
+    assert.equal(await Chat.countDocuments({ matchId: demo._id }), 0);
+    const first = await postChat(host, 'demo', 'Great shot!');
+    await Promise.all([a.flush(), b.flush()]);
+    assert.deepEqual(a.messages, [first]);
+    assert.deepEqual(b.messages, [first]);
+    const closed = once(b.client, 'close');
+    b.client.close();
+    await closed;
+    const missed = await postChat(host, demo.id, 'Into the stands!');
+    const back = await watchMatch(host, 'demo', peer.token);
+    const reply = await postChat(host, 'demo', 'What a finish!', peer.token);
+    assert.deepEqual(reply.sender, { name: 'Peer' });
+    await Promise.all([a.flush(), back.flush(), other.flush()]);
+    assert.deepEqual(back.messages, [reply]);
+    assert.deepEqual(a.messages, [first, missed, reply]);
+    assert.deepEqual(other.messages, []);
+
+    // Join before fetching. The last live event also appears in the first history page.
+    const received = new Map(b.messages.map(item => [item.id, item]));
+    const url = 'http://' + host + '/api/matches/demo/chat?limit=1';
+    let cursor: string | null = null;
+    do {
+      const response: Response = await fetch(url + (cursor ? '&before=' + cursor : ''));
+      assert.equal(response.status, 200);
+      const page: { messages: ChatMessage[]; nextCursor: string | null } = await response.json();
+      if (page.messages.some(item => received.has(item.id))) break;
+      for (const item of page.messages) received.set(item.id, item);
+      cursor = page.nextCursor;
+    } while (cursor);
+    for (const item of back.messages) received.set(item.id, item);
+    assert.equal(received.size, 3);
+    assert.deepEqual(received.get(missed.id), missed);
+    assert.deepEqual(received.get(reply.id), reply);
+    for (const viewer of [a, back, other]) viewer.client.close();
+  });
+
+test('a failed chat insert produces no live event or saved message', { timeout: 10000 }, async t => {
+  const { host } = await setup(t);
+  const match = await fixture();
+  const viewer = await watchMatch(host, match.id);
+  const insert = t.mock.method(Chat, 'create', async () => { throw new Error('Insert unavailable'); });
+  const response = await fetch('http://' + host + '/api/matches/' + match.id + '/chat', {
+    method: 'POST', body: JSON.stringify({ text: 'Close call' }),
+    headers: { Authorization: 'Bearer ' + fan.token, 'Content-Type': 'application/json' },
+  });
+  assert.equal(insert.mock.callCount(), 1);
+  assert.equal(response.status, 500);
+  assert.deepEqual(await response.json(), { error: 'Internal server error' });
+  await viewer.flush();
+  assert.deepEqual(viewer.messages, []);
+  assert.equal(await Chat.countDocuments({ matchId: match._id }), 0);
+  viewer.client.close();
+});
+
+test('Redis adapter sends chat once across servers and respects room departures',
+  { skip: !process.env.REDIS_URL, timeout: 18000 }, async t => {
+    const key = 'krikbuzz:chat:test:' + randomUUID();
+    const a = await setup(t, deliveryEvents, key);
+    const b = await setup(t, new BallBus(), key);
+    const match = await fixture();
+    const local = await watchMatch(a.host, match.id);
+    const remote = await watchMatch(b.host, match.publicId);
+    const outside = await watchMatch(b.host, (await fixture()).id);
+    const first = await postChat(a.host, match.id, 'Well played!');
+    await until(() => remote.messages.length > 0);
+    assert.deepEqual(remote.messages, [first]);
+    assert.equal((await roomRequest(remote.client, 'match:leave', { matchId: match.id })).ok, true);
+    const second = await postChat(b.host, match.publicId, 'Great catch!');
+    await until(() => local.messages.length === 2);
+    assert.deepEqual(local.messages, [first, second]);
+    assert.deepEqual(remote.messages, [first]);
+    assert.deepEqual(outside.messages, []);
+    for (const viewer of [local, remote, outside]) viewer.client.close();
+  });
 
 async function game(publicId?: string) {
   const match = await fixture(publicId);

@@ -11,6 +11,8 @@ function publicMessage(row: { _id: Types.ObjectId; matchId: Types.ObjectId; text
   };
 }
 
+export type ChatMessage = ReturnType<typeof publicMessage>;
+
 export async function sendMessage(id: string, sender: { id: string; name: string }, body: unknown) {
   const { text } = chatInput.parse(body);
   const match = await resolveMatchId(matchIdentifier.parse(id));
