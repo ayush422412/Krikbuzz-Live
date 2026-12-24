@@ -83,10 +83,23 @@ export function useLiveMatch(id: string, historySeq: number, matchId?: string) {
       socket.connect();
     }
 
-    connect();
-    return () => {
+    // A page kept in browser history can be frozen without unmounting React.
+    function suspend() {
       window.clearTimeout(retry);
       close();
+    }
+
+    function restore(event: PageTransitionEvent) {
+      if (event.persisted) connect();
+    }
+
+    connect();
+    window.addEventListener('pagehide', suspend);
+    window.addEventListener('pageshow', restore);
+    return () => {
+      window.removeEventListener('pagehide', suspend);
+      window.removeEventListener('pageshow', restore);
+      suspend();
     };
   }, [id, matchId, dispatch]);
 

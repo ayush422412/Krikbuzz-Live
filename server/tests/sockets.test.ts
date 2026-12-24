@@ -13,11 +13,13 @@ import User from '../src/models/User.ts';
 import Match from '../src/models/Match.ts';
 import Innings from '../src/models/Innings.ts';
 import Delivery from '../src/models/Delivery.ts';
+import Prediction from '../src/models/Prediction.ts';
+import { scorePendingOvers } from '../src/services/predictionScoring.ts';
 import { persistDelivery } from '../src/services/deliveryService.ts';
 import { BallBus, deliveryEvents, type CommittedBall } from '../src/services/deliveryTransaction.ts';
 import { startBallDistribution } from '../src/services/ballDistribution.ts';
 import { setTimeout as delay } from 'node:timers/promises';
-import { scheduleMatch, claimDueMatch } from '../src/simulator/coordination.ts';
+import { scheduleMatch, claimDueMatch, simulatorState } from '../src/simulator/coordination.ts';
 import { runTick } from '../src/simulator/tick.ts';
 import type { MatchRoomEvents } from '../src/sockets/matchRooms.ts';
 import { signToken } from '../src/utils/jwt.ts';
@@ -104,8 +106,9 @@ async function connect(host: string, auth: object = { token: fan.token }) {
   return { client, id: JSON.parse(packet.slice(2)).sid as string };
 }
 
-function fixture() {
+function fixture(publicId?: string) {
   return Match.create({
+    publicId,
     title: 'Alpha vs Beta', format: 'T20', venue: 'Ground', startTime: new Date(),
     teamA: { name: 'Alpha', code: 'AL' }, teamB: { name: 'Beta', code: 'BT' },
   });
@@ -146,8 +149,8 @@ async function watchMatch(host: string, matchId: string, token = fan.token) {
   return { balls, flush, client };
 }
 
-async function game() {
-  const match = await fixture();
+async function game(publicId?: string) {
+  const match = await fixture(publicId);
   const innings = await Innings.create({
     matchId: match._id, inningsNumber: 1, battingTeam: 'teamA', bowlingTeam: 'teamB',
   });
@@ -155,6 +158,72 @@ async function game() {
     striker: 'A', nonStriker: 'B', bowler: 'C', batRuns: 2 };
   return { match, input };
 }
+
+test('shared demo viewers see the same over, independent picks and one settled leaderboard',
+  { timeout: 30000 }, async t => {
+    const { host } = await setup(t);
+    const { match, input } = await game('demo');
+    match.status = 'LIVE';
+    await match.save();
+    const other = await fixture();
+    const accounts = await Promise.all(['Exact', 'Adjacent', 'Late'].map(name =>
+      registerUser({ name, email: randomUUID() + '@example.org', password: randomUUID() })));
+    const [exact, adjacent, late] = accounts;
+    const viewers = await Promise.all([watchMatch(host, 'demo', exact.token), watchMatch(host, match.id, adjacent.token)]);
+    t.after(() => viewers.forEach(viewer => viewer.client.close()));
+
+    const base = 'http://' + host + '/api/matches/';
+    async function read(path: string, token = fan.token) {
+      const response = await fetch(base + path, { headers: { Authorization: 'Bearer ' + token } });
+      assert.equal(response.status, 200);
+      return response.json();
+    }
+    async function predict(token: string, bucket: string, id = 'demo') {
+      const response = await fetch(base + id + '/predictions', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ innings: 1, over: 1, bucket }),
+      });
+      return response.status;
+    }
+    const me = 'demo/predictions/me?innings=1&over=1';
+    assert.deepEqual(await Promise.all([
+      predict(exact.token, '11+'), predict(adjacent.token, '6-10', match.id), predict(fan.token, '0-5'),
+    ]), [201, 201, 201]);
+    assert.equal(await predict(exact.token, '0-5', match.id), 409);
+    assert.equal((await read(me, exact.token)).prediction.bucket, '11+');
+    assert.equal((await read(me, adjacent.token)).prediction.bucket, '6-10');
+    assert.deepEqual(await read(me, late.token), { prediction: null });
+
+    await persistDelivery({ ...input, batRuns: 0, extras: { wides: 1 } }, randomUUID());
+    assert.equal(await predict(late.token, '11+'), 409);
+    for (let n = 0; n < 5; n++) await persistDelivery(input, randomUUID());
+    await scorePendingOvers();
+    assert.deepEqual((await read('demo/leaderboard')).leaderboard, []);
+    await persistDelivery(input, randomUUID());
+    await Promise.all(viewers.map(viewer => viewer.flush()));
+    const [first, second] = viewers;
+    assert.deepEqual(first.balls, second.balls);
+    assert.deepEqual(first.balls.map(ball => ball.seq), [1, 2, 3, 4, 5, 6, 7]);
+    const board = await read('demo/scoreboard', exact.token);
+    assert.deepEqual(board, await read(match.id + '/scoreboard', adjacent.token));
+    assert.equal(board.innings.totalRuns, 13);
+    assert.equal(board.innings.legalBalls, 6);
+    assert.equal(first.balls.at(-1)?.innings.totalRuns, board.innings.totalRuns);
+    assert.equal(await Match.countDocuments({ publicId: 'demo' }), 1);
+    assert.equal(await simulatorState(match._id), 'stopped');
+
+    await scorePendingOvers();
+    const result = await read('demo/leaderboard', exact.token);
+    assert.deepEqual(result.leaderboard, [exact, adjacent, fan].map(({ user }, index) => ({
+      rank: index + 1, userId: user.id, name: user.name, points: [10, 3, 0][index],
+      exactPredictions: index === 0 ? 1 : 0, predictionsScored: 1,
+    })));
+    await scorePendingOvers();
+    assert.deepEqual(await read(match.id + '/leaderboard', adjacent.token), result);
+    assert.equal(await Prediction.countDocuments({ matchId: match._id, status: 'scored' }), 3);
+    assert.deepEqual((await read(other.id + '/leaderboard')).leaderboard, []);
+  });
 
 test('live commits exceeding the replay buffer flush once in order before completion',
   { timeout: 30000 }, async t => {

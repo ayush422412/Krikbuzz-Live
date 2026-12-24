@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { useDispatch, useSelector } from 'react-redux';
-import type { AppDispatch, RootState } from '../app/store';
+import { useSelector } from 'react-redux';
+import { skipToken } from '@reduxjs/toolkit/query';
+import type { RootState } from '../app/store';
 import type { Delivery, Scoreboard } from '../services/matchApi';
 import { buckets, predictionApi, type Bucket, type Position } from '../services/predictionApi';
 
@@ -47,21 +48,12 @@ function UpcomingPick({ position }: { position: Position }) {
 }
 
 function RecentPick({ position, finished }: { position: Position; finished: boolean }) {
-  const dispatch = useDispatch<AppDispatch>();
+  const cached = predictionApi.endpoints.ownPrediction.useQueryState(position);
   const { currentData, isError, refetch } = predictionApi.useOwnPredictionQuery(position, {
     refetchOnMountOrArgChange: true,
+    pollingInterval: finished && cached.currentData?.prediction?.status === 'pending' ? 3000 : 0,
   });
   const pick = currentData?.prediction;
-  useEffect(() => {
-    if (!finished || pick?.status !== 'pending') return;
-    const timer = window.setInterval(async () => {
-      const { data } = await refetch();
-      if (data?.prediction?.status === 'scored') {
-        dispatch(predictionApi.util.invalidateTags([{ type: 'Rankings', id: position.id }]));
-      }
-    }, 3000);
-    return () => window.clearInterval(timer);
-  }, [dispatch, finished, pick?.status, position.id, refetch]);
 
   if (isError) return <button className={button} onClick={refetch}>Retry over {position.over}</button>;
   if (!pick) return null;
@@ -74,18 +66,23 @@ function RecentPick({ position, finished }: { position: Position; finished: bool
   );
 }
 
-function Rankings({ id, closedSeq, live }: { id: string; closedSeq: number; live: boolean }) {
+function Rankings({ id, closed, live }: { id: string; closed?: Position; live: boolean }) {
   const [page, setPage] = useState(1);
-  const userId = useSelector((state: RootState) => state.auth.user?.id);
+  const user = useSelector((state: RootState) => state.auth.user);
+  const lastPick = predictionApi.endpoints.ownPrediction.useQueryState(
+    user?.role === 'fan' && closed ? closed : skipToken,
+  );
+  const status = lastPick.isError ? undefined : lastPick.currentData?.prediction?.status;
   const { currentData, refetch, isError } = predictionApi.useRankingsQuery({ id, page }, {
     refetchOnMountOrArgChange: true, pollingInterval: live ? 30000 : 0,
   });
-  // Scoring runs after the ball broadcast. Allow the worker time to settle the over.
+  // Fans with a pending pick already poll for settlement. Other viewers
+  // have no settlement signal, so allow the worker time after the last ball.
   useEffect(() => {
-    if (!closedSeq) return;
-    const timer = window.setTimeout(refetch, 1800);
+    if (!closed?.over || status === 'pending') return;
+    const timer = window.setTimeout(refetch, status === 'scored' ? 0 : 1800);
     return () => window.clearTimeout(timer);
-  }, [closedSeq, refetch]);
+  }, [closed?.innings, closed?.over, status, refetch]);
 
   return (
     <section className="panel min-w-0 flex-1 space-y-3">
@@ -97,9 +94,9 @@ function Rankings({ id, closedSeq, live }: { id: string; closedSeq: number; live
           <thead><tr><th className="text-left">Rank</th><th className="text-left">Fan</th>
             <th>Exact</th><th>Scored</th><th>Pts</th></tr></thead>
           <tbody>{currentData.leaderboard.map(row => (
-            <tr key={row.userId} className={row.userId === userId ? 'bg-emerald-500/15' : ''}>
+            <tr key={row.userId} className={row.userId === user?.id ? 'bg-emerald-500/15' : ''}>
               <td className="py-3 text-left"><strong className={row.rank <= 3 ? 'rounded-full bg-amber-300 px-2 py-1 text-slate-950' : ''}>{row.rank}</strong></td>
-              <th className="max-w-28 text-left wrap-anywhere">{row.name}{row.userId === userId && ' (you)'}</th>
+              <th className="max-w-28 text-left wrap-anywhere">{row.name}{row.userId === user?.id && ' (you)'}</th>
               <td>{row.exactPredictions}</td><td>{row.predictionsScored}</td><td className="font-bold">{row.points}</td>
             </tr>
           ))}</tbody>
@@ -130,26 +127,25 @@ function predictionWindow(id: string, board: Scoreboard, balls: Delivery[]) {
 
   // Keep the current and most recently finished over visible across innings changes.
   const recent = [];
-  let closedSeq = 0;
   let previous: Delivery | undefined;
   let index = betweenInnings ? number - 1 : number;
-  for (let i = balls.length - 1; i >= 0 && recent.length < 2; i--) {
+  for (let i = balls.length - 1; inSync && i >= 0 && recent.length < 2; i--) {
     const ball = balls[i];
     if (previous?.inningsId === ball.inningsId && previous.over === ball.over) continue;
     if (previous && previous.inningsId !== ball.inningsId) index--;
     const finished = !!previous || ended || index < number || (ball.isLegalDelivery && ball.ballInOver === 6);
-    if (finished && !closedSeq) closedSeq = ball.seq;
-    if (index > 0 && inSync) recent.push({ position: { id, innings: index, over: ball.over }, finished });
+    if (index < 1) break;
+    recent.push({ position: { id, innings: index, over: ball.over }, finished });
     previous = ball;
   }
-  return { number, over, open, inSync, recent, closedSeq };
+  return { number, over, open, inSync, recent };
 }
 
 export default function MatchPredictions({ id, board, balls }: {
   id: string; board: Scoreboard; balls: Delivery[];
 }) {
   const fan = useSelector((state: RootState) => state.auth.user?.role === 'fan');
-  const { number, over, open, inSync, recent, closedSeq } = predictionWindow(id, board, balls);
+  const { number, over, open, inSync, recent } = predictionWindow(id, board, balls);
   return (
     <div className="flex flex-col items-stretch gap-4 lg:flex-row">
       {fan && <section className="panel flex-1 space-y-3">
@@ -158,7 +154,7 @@ export default function MatchPredictions({ id, board, balls }: {
           : <p>{inSync ? 'No open over in this innings.' : 'Updating prediction window…'}</p>}
         {recent.map(item => <RecentPick key={item.position.innings + ':' + item.position.over} {...item} />)}
       </section>}
-      <Rankings id={id} closedSeq={closedSeq} live={board.match.status === 'LIVE'} />
+      <Rankings id={id} closed={recent.find(item => item.finished)?.position} live={board.match.status === 'LIVE'} />
     </div>
   );
 }

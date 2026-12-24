@@ -2,6 +2,15 @@
 
 ## Phase 7 – Predictions and leaderboard
 
+**Prompt 5 – Integration verified. All five Phase 7 prompts are complete.**
+
+- Added a shared Demo test in `server/tests/sockets.test.ts`. Two fans joined by `demo` and MongoDB ID. Both received the same seven deliveries and 13 runs. A first-ball wide locked submissions. Five legal balls left rankings empty. The sixth settled three fans' picks for 10, 3 and 0 points. Retrying preserved the rankings. Opening the match created no extra match or simulator. A separate match had its own leaderboard.
+- Updated `client/src/components/MatchPredictions.tsx` to use RTK Query polling for pending results after an over ends. A fan's settled pick now triggers one ranking refresh instead of two. Viewers without a pick use a delayed refresh. Live pages retain the 30-second fallback.
+- Both TypeScript checks and production builds passed. All 73 backend tests passed with no skips, including authorization, privacy, duplicate submissions, lock races, early innings endings, scoring recovery, Redis fallback and live replay.
+- Headless Chrome used the real local API and an isolated database. Verified match listing, loading and empty states, retry after temporary 503 responses, submission, refresh, lock, updated scoreboard and feed, points, ranking and hidden admin controls. Checked horizontal fit at 375, 768 and 1366 pixels. Observed one socket on the match page and none after navigating back through the app.
+- Fixed a socket left open during full-page navigation in `client/src/hooks/useLiveMatch.ts`. After the fix, Chrome had zero match sockets after leaving and one after going back. Delivery 7 arrived while away and appeared on return, followed by live delivery 8.
+- The client has no automated test script. The browser checks were run separately in Chrome. Scoring remains asynchronous, so a completed over can briefly show as locked before the points arrive.
+
 **Prompt 4 – Predictions and leaderboard UI completed**
 
 - Updated `MatchCentre.tsx` and `matchApi.ts`. Added `MatchPredictions.tsx` and `predictionApi.ts`. Demo and regular matches share the same page. Fans can submit one bucket for the upcoming over and see their latest two started overs. The match leaderboard shows shared ranks, points, exact picks, scored picks and pagination.
