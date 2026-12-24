@@ -9,6 +9,10 @@ import Match from '../src/models/Match.ts';
 import User from '../src/models/User.ts';
 import { registerUser } from '../src/services/authService.ts';
 import { connectTestDatabase } from './database.ts';
+import { moderationFixture } from './fixtures/moderation.ts';
+import { createRedisClient } from '../src/config/redis.ts';
+import { reserveChat } from '../src/services/chatRateLimit.ts';
+import { setTimeout as delay } from 'node:timers/promises';
 
 const db = 'chat_test_' + randomUUID();
 let server: ReturnType<typeof app.listen>;
@@ -69,7 +73,8 @@ test('only authenticated fans can send valid plain text for existing matches', a
   assert.equal(await Chat.countDocuments(), 0);
 });
 
-test('demo history shares canonical identity, hides private fields and isolates other matches', async () => {
+test('demo history shares canonical identity, hides private fields and isolates other matches', async t => {
+  await moderationFixture(t);
   const response = await post({ text: '  What a\nfantastic shot!  ' });
   assert.equal(response.status, 201);
   const { message } = await response.json();
@@ -97,3 +102,39 @@ test('older pages break timestamp ties without repeating or losing messages', as
   assert.equal(older.nextCursor, null);
   assert.deepEqual([...older.messages, ...latest.messages].map(m => m.id), rows.map(row => row.id));
 });
+
+test('five concurrent sends per fan across matches, rejected messages refunded and window expires',
+  { timeout: 25000 }, async t => {
+    const provider = await moderationFixture(t);
+    const sender = await registerUser({ name: 'Sender', email: randomUUID() + '@example.org', password: randomUUID() });
+    const body = { text: 'How many runs?' };
+    provider.mode = 'block';
+    assert.equal((await post(body, sender.token)).status, 422);
+    provider.mode = 'allow';
+    const requests = Array.from({ length: 8 }, (_, i) => post(body, sender.token, i % 2 ? 'other' : 'demo'));
+    const responses = await Promise.all(requests);
+    assert.equal(responses.filter(r => r.status === 201).length, 5);
+    assert.equal(responses.filter(r => r.status === 429).length, 3);
+    const sixth = await post(body, sender.token, 'other');
+    assert.equal(sixth.status, 429);
+    const retry = Number(sixth.headers.get('retry-after'));
+    assert(Number.isInteger(retry) && retry > 0 && retry <= 10);
+    assert.equal(provider.bodies.length, 6);
+    assert.equal(await Chat.countDocuments({ userId: sender.user.id }), 5);
+    assert.equal((await post(body, fan.token)).status, 201);
+    await delay(10100);
+    assert.equal((await post(body, sender.token)).status, 201);
+  });
+
+test('independent Redis clients share one atomic limit and fail closed on disconnection',
+  { skip: !process.env.REDIS_URL }, async t => {
+    const clients = [createRedisClient('chat-test-a'), createRedisClient('chat-test-b')];
+    t.after(() => { for (const client of clients) if (client.isOpen) client.destroy(); });
+    await Promise.all(clients.map(client => client.connect()));
+    const user = randomUUID();
+    const slots = await Promise.all(Array.from({ length: 12 }, (_, i) => reserveChat(user, clients[i % 2])));
+    assert.equal(slots.filter(s => s.status === 'reserved').length, 5);
+    assert.equal(slots.filter(s => s.status === 'limited').length, 7);
+    clients[0].destroy();
+    assert.equal((await reserveChat(randomUUID(), clients[0])).status, 'unavailable');
+  });

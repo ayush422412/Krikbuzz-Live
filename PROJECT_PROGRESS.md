@@ -2,6 +2,13 @@
 
 ## Phase 8 – Fan chat
 
+**Prompt 3 – Chat moderation and rate limiting completed**
+
+- Added `chatModeration.ts` and `chatRateLimit.ts`. Updated `chatService.ts`, `chatController.ts` and `server/.env.example`. The fan-only POST checks the match and normalized text, reserves a slot and moderates before saving. Only saved messages reach Socket.IO.
+- The server sends just the model name and message text to [OpenAI Moderation](https://developers.openai.com/api/docs/guides/moderation) using `omni-moderation-latest`. Flagged messages return 422. Missing `OPENAI_API_KEY`, timeouts, invalid results and provider errors return 503. Responses and logs omit message contents, keys and provider details.
+- Five sends per fan in a rolling 10 seconds across all matches, including Demo. Redis uses its own clock and an atomic sorted-set reservation. Excess sends return 429 with Retry-After in seconds. Failed moderation or storage releases the slot. If release fails, the reservation expires within ten seconds. A configured Redis outage returns 503. Without REDIS_URL, the limit is local to one process.
+- Extended `chat.test.ts` and `sockets.test.ts` with `tests/fixtures/moderation.ts`. TypeScript, build and 82 backend tests passed, including concurrent sends, two independent Redis clients, window expiry, refunds, independent users and no rejected broadcasts. A standalone run passed four chat tests with the Redis-only test skipped. Provider responses were simulated because no local key was configured. Live classification remains unverified.
+
 **Prompt 2 – Real-time match chat completed**
 
 - Updated `chatController.ts`, `chatService.ts` and `sockets/index.ts`. Added `sockets/chatBroadcast.ts`. After MongoDB saves a message, the HTTP handler publishes the same message returned by the POST as `chat:message` with `id`, `matchId`, `text`, `createdAt` and `sender.name`. Clients cannot submit messages over Socket.IO.

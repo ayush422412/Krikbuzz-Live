@@ -3,6 +3,8 @@ import * as chat from '../repositories/chatRepository.ts';
 import { resolveMatchId } from '../repositories/matchRepository.ts';
 import { chatInput, chatQuery } from '../validators/chatValidator.ts';
 import { matchIdentifier } from '../validators/matchValidator.ts';
+import { moderateChat } from './chatModeration.ts';
+import { reserveChat } from './chatRateLimit.ts';
 
 function publicMessage(row: { _id: Types.ObjectId; matchId: Types.ObjectId; text: string; createdAt: Date }, name: string) {
   return {
@@ -17,8 +19,18 @@ export async function sendMessage(id: string, sender: { id: string; name: string
   const { text } = chatInput.parse(body);
   const match = await resolveMatchId(matchIdentifier.parse(id));
   if (!match) return null;
-  const saved = await chat.insert(match._id, sender.id, text);
-  return publicMessage(saved, sender.name);
+  const slot = await reserveChat(sender.id);
+  if (slot.status !== 'reserved') return slot;
+  let saved = false;
+  try {
+    const decision = await moderateChat(text);
+    if (decision.status !== 'allowed') return decision;
+    const row = await chat.insert(match._id, sender.id, text);
+    saved = true;
+    return { status: 'saved' as const, message: publicMessage(row, sender.name) };
+  } finally {
+    if (!saved) await slot.release();
+  }
 }
 
 export async function chatHistory(id: string, query: unknown) {

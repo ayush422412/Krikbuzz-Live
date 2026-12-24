@@ -14,6 +14,7 @@ import Match from '../src/models/Match.ts';
 import Innings from '../src/models/Innings.ts';
 import Delivery from '../src/models/Delivery.ts';
 import Chat from '../src/models/Chat.ts';
+import { moderationFixture } from './fixtures/moderation.ts';
 import type { ChatMessage } from '../src/services/chatService.ts';
 import Prediction from '../src/models/Prediction.ts';
 import { scorePendingOvers } from '../src/services/predictionScoring.ts';
@@ -168,6 +169,7 @@ async function postChat(host: string, matchId: string, text: string, token = fan
 test('demo chat only delivers saved HTTP messages and recovers overlapping history after reconnect',
   { timeout: 15000 }, async t => {
     const { host } = await setup(t);
+    await moderationFixture(t);
     const demo = await fixture('demo');
     t.after(async () => {
       await Chat.deleteMany({ matchId: demo._id });
@@ -216,6 +218,7 @@ test('demo chat only delivers saved HTTP messages and recovers overlapping histo
   });
 
 test('a failed chat insert produces no live event or saved message', { timeout: 10000 }, async t => {
+  await moderationFixture(t);
   const { host } = await setup(t);
   const match = await fixture();
   const viewer = await watchMatch(host, match.id);
@@ -235,6 +238,7 @@ test('a failed chat insert produces no live event or saved message', { timeout: 
 
 test('Redis adapter sends chat once across servers and respects room departures',
   { skip: !process.env.REDIS_URL, timeout: 18000 }, async t => {
+    await moderationFixture(t);
     const key = 'krikbuzz:chat:test:' + randomUUID();
     const a = await setup(t, deliveryEvents, key);
     const b = await setup(t, new BallBus(), key);
@@ -253,6 +257,32 @@ test('Redis adapter sends chat once across servers and respects room departures'
     assert.deepEqual(outside.messages, []);
     for (const viewer of [local, remote, outside]) viewer.client.close();
   });
+
+test('moderation blocks threats and fails closed before storage or socket broadcast', async t => {
+  const provider = await moderationFixture(t);
+  const { host } = await setup(t);
+  const match = await fixture();
+  const viewer = await watchMatch(host, match.id);
+  const text = 'I will hurt you and your family';
+  const send = () => fetch('http://' + host + '/api/matches/' + match.id + '/chat', {
+    method: 'POST', body: JSON.stringify({ text }),
+    headers: { Authorization: 'Bearer ' + fan.token, 'Content-Type': 'application/json' },
+  });
+  for (const mode of ['block', 'error', 'malformed', 'timeout'] as const) {
+    provider.mode = mode;
+    const response = await send();
+    assert.equal(response.status, mode === 'block' ? 422 : 503);
+    assert.doesNotMatch(await response.text(), /harassment|private provider|family|test-only/);
+  }
+  assert.deepEqual(provider.bodies, Array(4).fill({ model: 'omni-moderation-latest', input: text }));
+  delete process.env.OPENAI_API_KEY;
+  assert.equal((await send()).status, 503);
+  assert.equal(provider.bodies.length, 4);
+  await viewer.flush();
+  assert.deepEqual(viewer.messages, []);
+  assert.equal(await Chat.countDocuments({ matchId: match.id }), 0);
+  viewer.client.close();
+});
 
 async function game(publicId?: string) {
   const match = await fixture(publicId);
