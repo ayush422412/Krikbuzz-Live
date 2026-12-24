@@ -1,5 +1,14 @@
 # Krikbuzz Live
 
+## Phase 7 – Predictions and leaderboard
+
+**Prompt 1 – Fan prediction submission completed**
+
+- Updated `server/src/models/Prediction.ts` to store points and pending/scored status. The unique user, match, innings and over index prevents duplicates across match aliases. Local MongoDB contained no legacy predictions. Other deployments with old pointsAwarded/isScored records need a data migration before scoring.
+- Added the prediction validator, controller, service and repository under `server/src`. Updated `routes/matches.ts` and reused the identifier filter in `repositories/matchRepository.ts`. Authenticated fans post exactly `innings`, `over` and `bucket` to `POST /api/matches/:id/predictions`. Valid buckets are `0-5`, `6-10` and `11+`.
+- Only unstarted overs in the current innings are eligible. Match version writes serialize submission with delivery allocation without incrementing the delivery sequence. An illegal delivery also closes the window. Duplicate or late requests return 409.
+- Backend type checking and build passed. All 19 prediction, match and delivery tests passed, including the new `server/tests/predictions.test.ts` checks for roles, validation, aliases, concurrent duplicates, schema constraints and a first-ball wide.
+
 ## Admin dashboard and simulator controls
 
 - The dashboard shows match totals, status filters, squads and a selected scoreboard. Admins can create upcoming matches, edit details and manage two squads of up to 11 players each. Player names and batting order lock after play starts. Images, captain and keeper designations and roles remain editable.

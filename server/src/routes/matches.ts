@@ -3,10 +3,12 @@ import { ZodError } from 'zod';
 import { createMatch, getBalls, getMatch, listMatches, scoreboard, simulate } from '../controllers/matchController.ts';
 import { authenticate } from '../middleware/authenticate.ts';
 import { authorize } from '../middleware/authorize.ts';
+import { submitPrediction } from '../controllers/predictionController.ts';
 import { editMatch, overview, simulationStatus } from '../controllers/matchController.ts';
 
 const router = Router();
 router.get('/', listMatches);
+router.post('/:id/predictions', authenticate, authorize('fan'), submitPrediction);
 router.get('/admin/overview', authenticate, authorize('admin'), overview);
 router.patch('/:id', authenticate, authorize('admin'), editMatch);
 router.get('/:id/simulate', authenticate, authorize('admin'), simulationStatus);

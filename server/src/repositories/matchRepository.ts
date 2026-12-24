@@ -36,7 +36,7 @@ export function ensureDemo(input: MatchInput, publicId = 'demo') {
   ).lean();
 }
 
-function matchFilter(id: string) {
+export function matchFilter(id: string) {
   return Types.ObjectId.isValid(id) ? { _id: new Types.ObjectId(id) } : { publicId: id };
 }
 
