@@ -2,6 +2,13 @@
 
 ## Phase 8 – Fan chat
 
+**Prompt 4 – Fan chat interface completed**
+
+- Added `MatchChat.tsx`, `chatApi.ts` and `chatHistory.ts`. Updated `MatchCentre.tsx` and `useLiveMatch.ts`. The match page shows names, local times, messages and older pages. Only fans see the composer. The POST sends only text. Failed sends preserve the draft and explain moderation, rate limits or service failures.
+- The existing socket receives `chat:message` for the verified match. After the room is ready, RTK Query fetches history back to the last confirmed page. The list merges by message ID and orders by timestamp and ID. Switching matches clears the list and draft. Completed matches keep a chat connection too.
+- Added `client/tests/chat.test.ts` and a client test script. All four tests, frontend type checking and the production build passed. Headless Chrome against the local backend verified sending, duplicate prevention, reconnect with a missed ball and chat message, history retry, 25 plus 3 older messages, scroll position, match isolation, admin viewing, keyboard controls and layout at 360, 768 and 1366 pixels.
+- The browser checks used real Redis limits and controlled moderation responses for 422 and 503. The live provider still requires a server key.
+
 **Prompt 3 – Chat moderation and rate limiting completed**
 
 - Added `chatModeration.ts` and `chatRateLimit.ts`. Updated `chatService.ts`, `chatController.ts` and `server/.env.example`. The fan-only POST checks the match and normalized text, reserves a slot and moderates before saving. Only saved messages reach Socket.IO.

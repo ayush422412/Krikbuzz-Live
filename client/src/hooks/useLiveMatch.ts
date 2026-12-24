@@ -1,4 +1,5 @@
-import { useEffect, useEffectEvent, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import type { ChatFeed } from '../components/MatchChat';
 import { useDispatch } from 'react-redux';
 import { io, type Socket } from 'socket.io-client';
 import type { AppDispatch } from '../app/store';
@@ -13,11 +14,13 @@ interface Ball extends Cursor {
   delivery: Omit<Delivery, 'matchId' | 'inningsId' | 'seq'>;
 }
 interface Events {
+  'chat:message': ChatFeed['receive'];
   ball: (event: Ball) => void;
   'replay:complete': (cursor: Cursor) => void;
 }
 
 export function useLiveMatch(id: string, historySeq: number, matchId?: string) {
+  const chat = useRef<ChatFeed>(null);
   const dispatch = useDispatch<AppDispatch>();
   const snapshotSeq = useEffectEvent(() => historySeq);
   const [status, setStatus] = useState('Connecting…');
@@ -59,6 +62,9 @@ export function useLiveMatch(id: string, historySeq: number, matchId?: string) {
         } else reconnect();
       });
       socket.on('disconnect', reconnect);
+      socket.on('chat:message', message => {
+        if (message.matchId === matchId) chat.current?.receive(message);
+      });
       socket.on('ball', event => {
         const { seq, inningsId, delivery } = event;
         if (event.type !== 'ball' || event.matchId !== matchId || !Number.isSafeInteger(seq)) return;
@@ -78,6 +84,7 @@ export function useLiveMatch(id: string, historySeq: number, matchId?: string) {
         synced = true;
         delay = 1000;
         setStatus('Connected');
+        chat.current?.sync();
         refresh();
       });
       socket.connect();
@@ -103,5 +110,5 @@ export function useLiveMatch(id: string, historySeq: number, matchId?: string) {
     };
   }, [id, matchId, dispatch]);
 
-  return matchId ? status : null;
+  return { connection: matchId ? status : null, chat };
 }
