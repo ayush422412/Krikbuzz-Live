@@ -2,9 +2,16 @@ import { transaction } from '../repositories/deliveryRepository.ts';
 import * as repository from '../repositories/predictionRepository.ts';
 import { nextBall } from '../scoring/overs.ts';
 import { matchIdentifier } from '../validators/matchValidator.ts';
-import { leaderboardQuery, predictionSchema } from '../validators/predictionValidator.ts';
+import { leaderboardQuery, ownPredictionQuery, predictionSchema } from '../validators/predictionValidator.ts';
 import { resolveMatchId } from '../repositories/matchRepository.ts';
 import { cachedRankings } from './leaderboardCache.ts';
+
+export async function ownPrediction(id: string, userId: string, query: unknown) {
+  const position = ownPredictionQuery.parse(query);
+  const match = await resolveMatchId(matchIdentifier.parse(id));
+  if (!match) return null;
+  return { prediction: await repository.ownPrediction({ ...position, matchId: match._id }, userId) };
+}
 
 export async function leaderboard(id: string, query: unknown) {
   const { page, limit } = leaderboardQuery.parse(query);

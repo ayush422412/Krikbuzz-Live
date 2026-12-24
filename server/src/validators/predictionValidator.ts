@@ -11,3 +11,7 @@ export const predictionSchema = z.strictObject({
 });
 
 export type PredictionInput = z.infer<typeof predictionSchema>;
+
+const position = z.string().regex(/^[1-9]\d*$/).transform(Number);
+export const ownPredictionQuery = z.strictObject({ innings: position, over: position })
+  .pipe(predictionSchema.pick({ innings: true, over: true }));

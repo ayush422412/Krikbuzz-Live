@@ -51,6 +51,7 @@ export interface Delivery {
   seq: number;
   over: number;
   ballInOver: number;
+  isLegalDelivery: boolean;
   batsman: string;
   bowler: string;
   runs: number;

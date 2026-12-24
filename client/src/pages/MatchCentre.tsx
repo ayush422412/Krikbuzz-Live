@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router';
 import MatchList from '../components/MatchList';
 import Scoreboard from '../components/Scoreboard';
 import BallFeed from '../components/BallFeed';
+import MatchPredictions from '../components/MatchPredictions';
 import { useLiveMatch } from '../hooks/useLiveMatch';
 import { useBallsQuery, useScoreboardQuery } from '../services/matchApi';
 import type { RootState } from '../app/store';
@@ -56,13 +57,12 @@ export function Home() {
   );
 }
 
-function ComingSoon({ section }: { section: typeof sections.matches }) {
+export function Leaderboard() {
   return (
-    <section className="panel grid min-h-80 place-content-center justify-items-center text-center">
-      <SectionIcon path={section.icon} />
-      <h1 className="mt-5 text-3xl font-bold tracking-tight">{section.name}</h1>
-      <p className="mt-2 text-slate-600 dark:text-slate-300">{section.description} are coming soon.</p>
-      <Link className="mt-6 font-semibold text-emerald-800 underline underline-offset-4 dark:text-lime-300" to="/">Back to home</Link>
+    <section>
+      <h1 className="text-3xl font-bold">Leaderboards</h1>
+      <p>Select a match to see fan rankings and points.</p>
+      <MatchList />
     </section>
   );
 }
@@ -97,6 +97,8 @@ export function MatchCentre() {
         {missing ? 'Match not found.' : 'Couldn’t load the latest scoreboard.'}
       </p>}
       {currentData && !missing && <Scoreboard board={currentData} />}
+      {currentData && history.currentData && !missing &&
+        <MatchPredictions key={'picks:' + id} id={id} board={currentData} balls={history.currentData.balls} />}
       {!currentData && isFetching && <p role="status">Loading scoreboard…</p>}
       {!missing && (
         <BallFeed key={id} balls={history.currentData?.balls} failed={history.isError} />
@@ -104,4 +106,3 @@ export function MatchCentre() {
     </section>
   );
 }
-export function Leaderboard() { return <ComingSoon section={sections.leaderboard} />; }

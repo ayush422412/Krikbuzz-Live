@@ -2,6 +2,13 @@
 
 ## Phase 7 – Predictions and leaderboard
 
+**Prompt 4 – Predictions and leaderboard UI completed**
+
+- Updated `MatchCentre.tsx` and `matchApi.ts`. Added `MatchPredictions.tsx` and `predictionApi.ts`. Demo and regular matches share the same page. Fans can submit one bucket for the upcoming over and see their latest two started overs. The match leaderboard shows shared ranks, points, exact picks, scored picks and pagination.
+- Added fan-only `GET /api/matches/:id/predictions/me?innings=1&over=2` in the match router, prediction controller, service, repository and validator. It returns the signed-in fan's pick or null. Extended `server/tests/predictions.test.ts` to verify access and privacy.
+- The existing ball feed moves the window on the first delivery, including extras. There is no scoring-complete socket event. The page checks pending results after over completion and refreshes live rankings every 30 seconds as a fallback. Points come from the server.
+- Both TypeScript checks and builds passed. All 72 backend tests passed. Headless Chrome against an isolated MongoDB database verified fan submission, refresh, locking, automatic scoring, rankings, one active socket and hidden admin prediction controls. Checked horizontal fit at 375, 768 and 1366 pixels. The client has no test script.
+
 **Prompt 3 – Match leaderboard completed**
 
 - Added `GET /api/matches/:id/leaderboard` to the match router and prediction controller, service, repository and validator. Public IDs and MongoDB IDs resolve to one match. The exact `demo` ID never includes other matches.

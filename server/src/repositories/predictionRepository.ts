@@ -29,6 +29,10 @@ export function insert(matchId: Types.ObjectId, userId: string, input: Predictio
 
 type OverKey = Pick<PredictionData, 'matchId' | 'innings' | 'over'>;
 
+export function ownPrediction(key: OverKey, userId: string) {
+  return Prediction.findOne({ ...key, userId }).select('innings over bucket points status -_id').lean();
+}
+
 export function queueOver(key: OverKey, inningsId: Types.ObjectId, session: ClientSession) {
   return new OverResult({ ...key, inningsId }).save({ session });
 }

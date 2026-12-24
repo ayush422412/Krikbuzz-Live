@@ -130,6 +130,24 @@ test('leaderboard rejects unknown matches and invalid pagination', async () => {
   });
 });
 
+test('fan reads only their own pick with strict query fields', async () => {
+  const { match } = await fixture();
+  const other = await account('Other');
+  const path = base + match.publicId + '/predictions/me?innings=1&over=2';
+  const get = (token: string, extra = '') => fetch(path + extra, {
+    headers: { Authorization: 'Bearer ' + token },
+  });
+  assert.equal((await fetch(path)).status, 401);
+  assert.equal((await get(admin)).status, 403);
+  assert.equal((await post(match.id)).status, 201);
+  assert.deepEqual(await (await get(other.token)).json(), { prediction: null });
+  assert.equal((await get(other.token, '&userId=' + fan.user.id)).status, 400);
+  assert.equal((await get(fan.token, '&over=1')).status, 400);
+  const mine = await get(fan.token);
+  assert.equal(mine.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await mine.json(), { prediction: { ...pick, points: 0, status: 'pending' } });
+});
+
 test('points aggregate per fan, ties span pages, and responses contain only public fields', async () => {
   const { match, ball } = await fixture();
   const [peer, third, pending] = await Promise.all([account('Peer'), account('Third'), account('Pending')]);
