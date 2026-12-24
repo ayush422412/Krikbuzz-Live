@@ -2,6 +2,14 @@
 
 ## Phase 7 – Predictions and leaderboard
 
+**Prompt 2 – Prediction locking and automatic scoring completed**
+
+- The existing submission transaction and delivery allocation both write the same match. A competing transaction retries against current history. The first recorded delivery locks its one-based over, including a wide or no-ball.
+- Added `server/src/models/OverResult.ts` and updated `services/deliveryService.ts`. The scoring engine closes an over on the sixth legal ball or when the innings ends early. The same transaction records a pending result, unique by match, innings and over. A rollback leaves no result.
+- Updated `repositories/predictionRepository.ts` and added `services/predictionScoring.ts`. The worker sums persisted delivery totals, including extras once, and records the actual total and bucket. It sets 10 points for exact picks, 3 for adjacent buckets and 0 otherwise. Only pending picks change, so retries cannot add points twice.
+- `server/server.ts` starts and stops the worker. It checks up to 32 outstanding overs on startup and every second, independently of ball broadcasts. Scoring can lag under load. Overs that never start have no result and their picks remain pending.
+- Extended `server/tests/predictions.test.ts` for concurrent submission, illegal deliveries, extras, early finishes, rollback, competing workers and interrupted scoring. Backend type checking, build and all 68 tests passed.
+
 **Prompt 1 – Fan prediction submission completed**
 
 - Updated `server/src/models/Prediction.ts` to store points and pending/scored status. The unique user, match, innings and over index prevents duplicates across match aliases. Local MongoDB contained no legacy predictions. Other deployments with old pointsAwarded/isScored records need a data migration before scoring.

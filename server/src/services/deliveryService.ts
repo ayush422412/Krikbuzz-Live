@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { matchIdentifier } from '../validators/matchValidator.ts';
 import * as repository from '../repositories/deliveryRepository.ts';
 import { resolveMatchId } from '../repositories/matchRepository.ts';
+import { queueOver } from '../repositories/predictionRepository.ts';
 import { applyValidatedDelivery } from '../scoring/innings.ts';
 import { deliveryInputSchema, type DeliveryInput } from '../scoring/validation.ts';
 import { isLegalDelivery } from '../scoring/calculations.ts';
@@ -30,7 +31,7 @@ export async function persistDelivery(input: DeliveryInput, eventId: string, tra
     }
 
     const { scoringState, extras } = innings.toObject();
-    const { delivery, innings: score } = applyValidatedDelivery({
+    const { delivery, innings: score, overEnded } = applyValidatedDelivery({
       ...scoringState, target: scoringState?.target ?? undefined, maxOvers: scoringState?.maxOvers ?? undefined,
       matchId: ball.matchId, inningsId: ball.inningsId, format: match.format,
       status: innings.status, totalRuns: innings.totalRuns, totalWickets: innings.totalWickets,
@@ -48,6 +49,11 @@ export async function persistDelivery(input: DeliveryInput, eventId: string, tra
       scoringState: { striker, nonStriker, dismissedBatters, target, maxOvers },
     });
     await innings.save({ session });
+    if (overEnded || score.status === 'COMPLETED') {
+      await queueOver({
+        matchId: match._id, innings: innings.inningsNumber, over: delivery.over,
+      }, innings._id, session);
+    }
     balls.push(ballPayload(saved.toObject({ versionKey: false }), innings));
     return { id: saved._id.toString(), seq };
   }

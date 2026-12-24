@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
+import OverResult from '../src/models/OverResult.ts';
+import { deliveryEvents, deliveryTransaction } from '../src/services/deliveryTransaction.ts';
+import { pointsFor, runBucket, scorePendingOvers, startPredictionScoring } from '../src/services/predictionScoring.ts';
 import { once } from 'node:events';
 import { after, before, test } from 'node:test';
 import mongoose from 'mongoose';
@@ -28,7 +32,7 @@ before(async () => {
   process.env.JWT_SECRET = randomUUID();
   process.env.JWT_EXPIRES_IN = '1h';
   await connectTestDatabase(dbName);
-  await Promise.all([User.init(), Match.init(), Prediction.init(), Innings.init(), Delivery.init()]);
+  await Promise.all([User.init(), Match.init(), Prediction.init(), Innings.init(), Delivery.init(), OverResult.init()]);
   fan = await account('Fan');
   const staff = await account('Staff');
   await User.updateOne({ _id: staff.user.id }, { role: 'admin' });
@@ -118,4 +122,106 @@ test('schema validation and unique compound index enforce one pick per fan and o
   }
   await Prediction.create(input);
   await assert.rejects(Prediction.create({ ...input, bucket: '11+' }), { code: 11000 });
+});
+
+test('a submission racing an uncommitted first ball retries against locked history', async () => {
+  const { match, ball } = await fixture();
+  const first = { ...pick, over: 1 };
+  let request: Promise<Response> | undefined;
+  await deliveryTransaction(match.id, async tx => {
+    await persistDelivery({ ...ball, extras: { noBalls: 1 } }, randomUUID(), tx);
+    request ??= post(match.publicId, first);
+    await delay(100);
+  });
+  assert.equal((await request)?.status, 409);
+  assert.equal(await Prediction.countDocuments({ matchId: match._id }), 0);
+  assert.equal((await post(match.id, first)).status, 409);
+});
+
+test('bucket boundaries and adjacent scores are symmetric', () => {
+  assert.deepEqual([0, 5, 6, 10, 11, 35].map(runBucket), ['0-5', '0-5', '6-10', '6-10', '11+', '11+']);
+  assert.equal(pointsFor('0-5', '6-10'), 3);
+  assert.equal(pointsFor('6-10', '0-5'), 3);
+  assert.equal(pointsFor('11+', '6-10'), 3);
+  assert.equal(pointsFor('11+', '0-5'), 0);
+  assert.equal(pointsFor('6-10', '6-10'), 10);
+});
+
+test('six legal balls close one result, counting extras once and scoring every fan once', async () => {
+  const { match, ball } = await fixture();
+  const [second, third] = await Promise.all([account('Two'), account('Three')]);
+  for (const [token, bucket] of [[fan.token, '11+'], [second.token, '6-10'], [third.token, '0-5']]) {
+    assert.equal((await post(match.id, { ...pick, bucket, over: 1 }, token)).status, 201);
+  }
+  const filter = { matchId: match._id, innings: 1, over: 1 };
+  for (const extras of [{ wides: 1 }, { noBalls: 1 }, { byes: 2 }, { legByes: 2 }, { penaltyRuns: 5 }, {}, {}]) {
+    await persistDelivery({ ...ball, extras }, randomUUID());
+  }
+  await scorePendingOvers();
+  assert.equal(await OverResult.countDocuments(filter), 0);
+  assert.equal(await Prediction.countDocuments({ ...filter, status: 'pending' }), 3);
+  const event = randomUUID();
+  await persistDelivery({ ...ball, batRuns: 4 }, event);
+  await persistDelivery({ ...ball, batRuns: 4 }, event);
+  assert.equal(await OverResult.countDocuments(filter), 1);
+  await Promise.all([scorePendingOvers(), scorePendingOvers()]);
+  const result = await OverResult.findOne(filter).orFail();
+  assert.equal(result.totalRuns, 15);
+  assert.equal(result.bucket, '11+');
+  assert(result.scored);
+  const rows = await Prediction.find(filter).sort({ points: -1 }).lean();
+  assert.deepEqual(rows.map(row => row.points), [10, 3, 0]);
+  assert(rows.every(row => row.status === 'scored'));
+  await scorePendingOvers();
+  assert.deepEqual(await Prediction.find(filter).sort({ points: -1 }).lean(), rows);
+});
+
+test('a chase ending on a wide settles the partial over on worker startup', async () => {
+  const { match, innings, ball } = await fixture();
+  await Innings.updateOne({ _id: innings._id }, { $set: { 'scoringState.target': 1 } });
+  assert.equal((await post(match.id, { ...pick, over: 1, bucket: '0-5' })).status, 201);
+  await persistDelivery({ ...ball, extras: { wides: 1 } }, randomUUID());
+  const filter = { matchId: match._id };
+  assert(await OverResult.exists({ ...filter, scored: false }));
+  const worker = startPredictionScoring();
+  try {
+    for (let n = 0; n < 40 && !await OverResult.exists({ ...filter, scored: true }); n++) await delay(50);
+  } finally {
+    await worker.stop();
+  }
+  assert(await OverResult.exists({ ...filter, totalRuns: 1, bucket: '0-5', scored: true }));
+  assert(await Prediction.exists({ ...filter, status: 'scored', points: 10 }));
+});
+
+test('a failed final marker retries without rewriting scored predictions or broadcasting again', async t => {
+  const { match, innings, ball } = await fixture();
+  const filter = { matchId: match._id };
+  await Innings.updateOne(filter, { $set: { 'scoringState.target': 4 } });
+  assert.equal((await post(match.id, { ...pick, over: 1 })).status, 201);
+  const sequences: number[] = [];
+  const listener = (event: { matchId: string; seq: number }) => {
+    if (event.matchId === match.id) sequences.push(event.seq);
+  };
+  deliveryEvents.on('committed', listener);
+  t.after(() => { deliveryEvents.off('committed', listener); });
+  const winningBall = { ...ball, batRuns: 4 };
+  await assert.rejects(deliveryTransaction(match.id, async tx => {
+    await persistDelivery(winningBall, 'winner', tx);
+    throw new Error('Abort closing ball');
+  }), /Abort closing ball/);
+  assert.equal(await OverResult.countDocuments(filter), 0);
+  assert.deepEqual(sequences, []);
+  await persistDelivery(winningBall, 'winner');
+  assert.deepEqual(sequences, [1]);
+  assert(await OverResult.exists({ ...filter, inningsId: innings._id, scored: false }));
+  t.mock.method(OverResult, 'updateOne', () => { throw new Error('Interrupted'); }, { times: 1 });
+  await scorePendingOvers();
+  const saved = await Prediction.findOne(filter).lean().orFail();
+  assert.equal(saved.status, 'scored');
+  assert.equal(saved.points, 3);
+  assert(await OverResult.exists({ ...filter, scored: false }));
+  await scorePendingOvers();
+  assert.deepEqual(await Prediction.findOne(filter).lean(), saved);
+  assert(await OverResult.exists({ ...filter, totalRuns: 4, scored: true }));
+  assert.deepEqual(sequences, [1]);
 });
