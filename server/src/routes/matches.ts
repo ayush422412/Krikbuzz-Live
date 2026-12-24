@@ -2,12 +2,15 @@ import { Router, type ErrorRequestHandler } from 'express';
 import { ZodError } from 'zod';
 import { createMatch, getBalls, getMatch, listMatches, scoreboard, simulate } from '../controllers/matchController.ts';
 import { authenticate } from '../middleware/authenticate.ts';
+import { chatHistory, sendMessage } from '../controllers/chatController.ts';
 import { authorize } from '../middleware/authorize.ts';
 import { leaderboard, ownPrediction, submitPrediction } from '../controllers/predictionController.ts';
 import { editMatch, overview, simulationStatus } from '../controllers/matchController.ts';
 
 const router = Router();
 router.get('/', listMatches);
+router.get('/:id/chat', chatHistory);
+router.post('/:id/chat', authenticate, authorize('fan'), sendMessage);
 router.post('/:id/predictions', authenticate, authorize('fan'), submitPrediction);
 router.get('/:id/predictions/me', authenticate, authorize('fan'), ownPrediction);
 router.get('/:id/leaderboard', leaderboard);

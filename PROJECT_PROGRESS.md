@@ -1,5 +1,14 @@
 # Krikbuzz Live
 
+## Phase 8 – Fan chat
+
+**Prompt 1 – Chat model and HTTP APIs completed**
+
+- Added `Chat.ts`, `chatValidator.ts`, `chatRepository.ts`, `chatService.ts` and `chatController.ts`. Registered both routes in `server/src/routes/matches.ts`. Demo and normal matches resolve to their MongoDB IDs.
+- Fans send only `{ "text": "..." }` to `POST /api/matches/:id/chat`. The server normalizes plain text, rejects blank messages and limits length to 500. HTTP 201 returns `message` with id, matchId, text, createdAt and sender.name. Identity comes from authentication.
+- Public `GET /api/matches/:id/chat` returns the newest page of `messages` in chronological order. Pass `nextCursor` as `before` for older messages. Default limit 25, maximum 50. The compound index covers matchId, createdAt and _id for stable ordering.
+- Added `server/tests/chat.test.ts` for permissions, validation, privacy, match isolation and cursor ties. Backend type checking, build and all 76 tests passed. Broadcasting, moderation, rate limits and UI are pending. Keep this intermediate version local.
+
 ## Phase 7 – Predictions and leaderboard
 
 **Prompt 5 – Integration verified. All five Phase 7 prompts are complete.**
