@@ -21,7 +21,7 @@ test('AI queries recover commentary gaps, refresh pending summaries and submit o
   const vite = await createServer({
     configFile: false, server: { middlewareMode: true, hmr: false, watch: null },
     define: { 'import.meta.env.VITE_API_BASE_URL': JSON.stringify('http://localhost/api') },
-    esbuild: { jsx: 'automatic' },
+    oxc: { jsx: { runtime: 'automatic' } },
   });
   t.after(() => vite.close());
   const { aiApi } = await vite.ssrLoadModule('/src/services/aiApi.ts');

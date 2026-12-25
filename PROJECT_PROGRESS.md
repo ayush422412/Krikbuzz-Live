@@ -2,6 +2,13 @@
 
 ## Phase 9 – AI match features
 
+**Prompt 5 – Integration verified. All five prompts implemented.**
+
+- Extended server/tests/commentary.test.ts to use separate fan accounts on two Socket.IO servers. Both received the same six Demo balls and five valid calls. The deliberately failed call stayed out of history. Both fans retrieved the same score and summary. A different match received no Demo events.
+- Backend and frontend type checks and builds passed. All 85 backend tests and seven frontend tests passed, covering authentication, scoring, match APIs, predictions, chat, replay, grounding, retries and worker recovery. The AI test files also passed a separate strict TypeScript check.
+- Added client/tests/ai.browser.ts, ai.html and ai.fixture.tsx. With CHROME_PATH set, run node tests/ai.browser.ts from client. Headless Chrome passed at 360 and 1280 pixels with controlled HTTP responses and a local Socket.IO server. Checks covered delayed commentary, duplicates, summary refresh, Ask submission, keyboard focus, reconnect, match changes and horizontal overflow.
+- OpenAI requests use server-side OPENAI_API_KEY. OPENAI_COMMENTARY_MODEL, OPENAI_ASK_MODEL and OPENAI_SUMMARY_MODEL are optional. The current Git snapshot and client bundle scan found no OpenAI key pattern. Tests used controlled provider responses. Live model quality, production credentials and physical devices remain unverified.
+
 **Prompt 4 – Match centre AI integration implemented**
 
 - MatchCentre and MatchAI show suggested questions, API answers and completed innings with three highlights. The RTK Query endpoints in aiApi.ts read match details, summaries and paginated commentary, and POST only the question to Ask.

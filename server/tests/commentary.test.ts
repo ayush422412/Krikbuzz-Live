@@ -7,7 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { Queue } from 'bullmq';
 import mongoose from 'mongoose';
 import app from '../src/app.ts';
-import { createRedisClient } from '../src/config/redis.ts';
+import { connectRedis, createRedisClient, redisClient } from '../src/config/redis.ts';
 import Commentary from '../src/models/Commentary.ts';
 import InningsSummary from '../src/models/InningsSummary.ts';
 import Delivery from '../src/models/Delivery.ts';
@@ -51,13 +51,14 @@ async function watch(host: string, matchId: string, token: string) {
   return { client, balls, updates, summaries };
 }
 
-test('commentary outbox survives retries, enqueue failure and worker restart without delaying ball events',
+test('shared Demo AI survives retries and worker restart across two fan sessions without delaying balls',
   { skip: !process.env.REDIS_URL, timeout: 45000 }, async t => {
     const db = 'commentary_test_' + randomUUID();
     process.env.OPENAI_API_KEY = 'test-only';
     process.env.JWT_SECRET = randomUUID();
     process.env.JWT_EXPIRES_IN = '1h';
     await connectTestDatabase(db);
+    await connectRedis();
     const server = createServer(app);
     const io = attachSocketServer(server);
     const remote = createServer(app);
@@ -80,6 +81,7 @@ test('commentary outbox survives retries, enqueue failure and worker restart wit
       await queue.obliterate({ force: true });
       await queue.close();
       connection.destroy();
+      if (redisClient?.isOpen) redisClient.destroy();
       if (mongoose.connection.name === db) await mongoose.connection.dropDatabase();
       await mongoose.disconnect();
     });
@@ -96,6 +98,7 @@ test('commentary outbox survives retries, enqueue failure and worker restart wit
     });
     const ball = { matchId: match.id, inningsId: innings.id, striker: 'Alex', nonStriker: 'Sam', bowler: 'Lee', batRuns: 2 };
     const fan = await registerUser({ name: 'Viewer', email: 'a@example.org', password: randomUUID() });
+    const peerFan = await registerUser({ name: 'Peer', email: 'b@example.org', password: randomUUID() });
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
     const address = server.address();
@@ -107,7 +110,7 @@ test('commentary outbox survives retries, enqueue failure and worker restart wit
     assert(second && typeof second !== 'string');
     const remoteHost = '127.0.0.1:' + second.port;
     const a = await watch(host, 'demo', fan.token);
-    const b = await watch(remoteHost, match.id, fan.token);
+    const b = await watch(remoteHost, 'demo', peerFan.token);
     const outside = await watch(remoteHost, other.id, fan.token);
     const http = globalThis.fetch;
     const read = (path: string) => http('http://' + host + '/api/matches/' + path);
@@ -116,6 +119,9 @@ test('commentary outbox survives retries, enqueue failure and worker restart wit
     let summaries = 0;
     t.mock.method(globalThis, 'fetch', async (url: string, options: RequestInit) => {
       assert.equal(url, 'https://api.openai.com/v1/chat/completions');
+      if (JSON.parse(String(options.body)).response_format.json_schema.name === 'match_answer') {
+        return Response.json({ choices: [{ finish_reason: 'stop', message: { content: '{"fact":"score"}' } }] });
+      }
       if (JSON.parse(String(options.body)).response_format.json_schema.name === 'innings_summary') {
         summaries++;
         if (summaries === 1) return new Response('', { status: 503 });
@@ -208,5 +214,33 @@ test('commentary outbox survives retries, enqueue failure and worker restart wit
     assert.equal((await read('other/innings/1/summary')).status, 404);
     assert.equal((await read('demo/innings/2/summary')).status, 404);
     assert.equal((await read('demo/innings/0/summary')).status, 400);
+    await until(() => a.updates.length >= 5 && b.updates.length >= 5);
+    assert.deepEqual(a.balls, [1, 2, 3, 4, 5, 6]);
+    assert.deepEqual(a.balls, b.balls);
+    const ordered = (rows: typeof a.updates) => [...rows].sort((x, y) => x.deliverySeq - y.deliverySeq);
+    assert.deepEqual(ordered(a.updates), ordered(b.updates));
+    assert.deepEqual(ordered(a.updates).map(row => row.deliverySeq), [1, 2, 4, 5, 6]);
+    assert.deepEqual(outside.updates, []);
+    assert.deepEqual(outside.balls, []);
+    assert.equal(await Match.countDocuments({ publicId: 'demo' }), 1);
+    for (const [origin, token] of [[host, fan.token], [remoteHost, peerFan.token]]) {
+      const base = 'http://' + origin + '/api/matches/';
+      const headers = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' };
+      const ask = async (id: string) => {
+        const res = await http(base + id + '/ask', { headers, method: 'POST', body: '{"question":"Score?"}' });
+        assert.equal(res.status, 200);
+        return res.json();
+      };
+      assert.deepEqual(await ask('demo'), { answer: 'Innings 1: Alpha 12/0 after 1.0 overs (6 legal balls).' });
+      assert.match((await ask('other')).answer, /only answer/);
+      assert.deepEqual(await (await http(base + path, { headers })).json(), await (await read(path)).json());
+      const history = await (await http(base + 'demo/commentary', { headers })).json();
+      assert.deepEqual(history.commentary, ordered(a.updates));
+    }
+    await worker?.stop();
+    worker = await startCommentary(io);
+    assert.equal(summaries, 3);
+    assert.equal(await InningsSummary.countDocuments({ status: 'completed' }), 1);
+    assert.equal(await Commentary.countDocuments(), 6);
     for (const viewer of [a, b, outside]) viewer.client.close();
   });
