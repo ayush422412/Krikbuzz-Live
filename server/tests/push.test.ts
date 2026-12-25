@@ -7,6 +7,7 @@ import mongoose from 'mongoose';
 import * as webpush from 'web-push';
 import { Queue } from 'bullmq';
 import { connectTestDatabase } from './database.ts';
+import { verifyDemoViewers } from './fixtures/pushViewers.ts';
 import { createRedisClient } from '../src/config/redis.ts';
 import app from '../src/app.ts';
 import Match from '../src/models/Match.ts';
@@ -20,7 +21,7 @@ import { startWicketPush } from '../src/services/wicketPush.ts';
 import { registerUser } from '../src/services/authService.ts';
 
 test('fan opt-in, transaction rollback, committed wickets, per-device retries and cleanup',
-  { skip: !process.env.REDIS_URL, timeout: 30000 }, async t => {
+  { skip: !process.env.REDIS_URL, timeout: 60000 }, async t => {
     const db = 'push_test_' + randomUUID();
     process.env.JWT_SECRET = randomUUID();
     process.env.JWT_EXPIRES_IN = '1h';
@@ -98,15 +99,20 @@ test('fan opt-in, transaction rollback, committed wickets, per-device retries an
     assert.equal((await request(optedOut.token, { endpoint: off.subscription.endpoint, matchId: 'demo' }, 'DELETE')).status, 200);
 
     const calls: string[] = [];
+    const accepted: string[] = [];
+    let started!: () => void;
+    const sending = new Promise<void>(resolve => { started = resolve; });
     const payloads: string[] = [];
     worker = await startWicketPush(async (sub, payload, options) => {
       webpush.generateRequestDetails(sub, payload, options);
       const name = sub.endpoint.split('/').at(-1)!;
       calls.push(name);
+      started();
       payloads.push(payload);
       await gate;
       if (name === 'expired') throw { statusCode: 410 };
       if (name === 'retry' && calls.filter(x => x === name).length === 1) throw { statusCode: 503 };
+      accepted.push(name);
     });
     assert(worker);
     const ball = { matchId: match.id, inningsId: innings.id, striker: 'Alex', nonStriker: 'Sam', bowler: 'Lee' };
@@ -122,12 +128,33 @@ test('fan opt-in, transaction rollback, committed wickets, per-device retries an
     const committed = once(deliveryEvents, 'committed');
     const saved = await persistDelivery(wicket, 'second');
     assert.equal((await committed)[0].seq, 2);
+    await sending;
+    assert.equal(accepted.length, 0);
+    for (const viewer of [a, b, optedOut, other]) {
+      const response: Response = await fetch('http://127.0.0.1:' + addr.port + '/api/matches/demo/balls', {
+        headers: { Authorization: 'Bearer ' + viewer.token },
+      });
+      const { balls }: { balls: { seq: number; wicket: boolean }[] } = await response.json();
+      assert.deepEqual(balls.map(item => item.seq), [1, 2]);
+      assert.equal(balls[1].wicket, true);
+    }
+    assert.equal(await Match.countDocuments({ publicId: 'demo' }), 1);
     assert.deepEqual(await persistDelivery(wicket, 'second'), saved);
     assert.equal(await WicketAlert.countDocuments(), 1);
     release();
     for (let i = 0; i < 240 && await WicketAlert.exists({}); i++) await wait(50);
     assert.equal(await WicketAlert.countDocuments(), 0);
     assert.deepEqual(calls.sort(), ['expired', 'first', 'retry', 'retry']);
+    assert.deepEqual(accepted.sort(), ['first', 'retry']);
+    if (process.env.CHROME_PATH) {
+      await verifyDemoViewers(process.env.CHROME_PATH, [
+        { token: a.token, endpoint: device.endpoint, subscribed: true },
+        { token: b.token, endpoint: join('retry').subscription.endpoint, subscribed: true },
+        { token: other.token, endpoint: join('other').subscription.endpoint, subscribed: false },
+        { token: optedOut.token, endpoint: off.subscription.endpoint, subscribed: false },
+      ]);
+      t.diagnostic('Four Chrome sessions verified shared Demo and separate fan preferences');
+    }
     for (const payload of payloads) assert.deepEqual(JSON.parse(payload), {
       title: 'Wicket!', body: 'AL vs BT: Alex dismissed — 2/1', data: { matchId: 'demo', seq: 2 },
     });

@@ -2,6 +2,15 @@
 
 ## Phase 10 – Installable app and offline access
 
+**Prompts 4 and 5 – Wicket controls, voice and integration checks completed together**
+
+- WicketAlerts checks the signed-in fan’s match preference and browser permission. Only the subscribe button requests permission. The server confirms changes before the UI shows success. Opting out leaves other matches alone. The worker tags alerts by match and sequence and focuses or opens the corresponding match on click.
+- VoiceControls uses one-shot browser recognition after a click. Fans can edit the transcript before submitting through the existing Ask endpoint. Playback starts only on request. Cancelling or leaving stops active speech. The app stores no audio. Browser speech services may process audio remotely. Text input remains available without voice support.
+- All five prompts are implemented. Backend and frontend type checks and production builds passed. All 86 backend and 10 frontend tests passed, including authentication, match management, live updates, predictions, rankings, chat, AI and offline checks. Separate Vite caches prevent Windows test lock conflicts.
+- Four isolated Chrome sessions verified the same Demo wicket and distinct preferences. Two subscribed fans had one accepted send each through a controlled provider. The opted-out fan and the other-match subscriber had none. VAPID request construction, retries, expired devices and rollback were exercised. The tracked server template already contains blank VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT entries.
+- Chrome checks at 360 and 1280 pixels covered simulated permission denial, failed and successful opt-in, opt-out, transcript editing, playback, cancellation, navigation and unsupported browsers. The production PWA check passed for shell caching, fallback, update detection, private API exclusion and offline Demo refresh. Worker tests simulated notification display and click routing.
+- No external pushes, native OS installation, real microphone input or audible playback were tested. Push and speech depend on browser support and user permission. Production needs HTTPS and configured VAPID credentials.
+
 **Prompt 3 – Wicket alert backend implemented**
 
 - Configure REDIS_URL, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT (mailto contact or HTTPS URL) on the server. GET /api/push/config returns publicKey or null. Missing configuration disables sending and new subscriptions. The private key stays on the server.

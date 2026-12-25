@@ -19,6 +19,7 @@ test('live commentary and overlapping history stay unique and match-specific', (
 
 test('AI queries recover commentary gaps, refresh pending summaries and submit only the question', async t => {
   const vite = await createServer({
+    cacheDir: 'node_modules/.vite-test-ai',
     configFile: false, server: { middlewareMode: true, hmr: false, watch: null },
     define: { 'import.meta.env.VITE_API_BASE_URL': JSON.stringify('http://localhost/api') },
     oxc: { jsx: { runtime: 'automatic' } },

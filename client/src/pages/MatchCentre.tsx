@@ -6,6 +6,7 @@ import BallFeed from '../components/BallFeed';
 import MatchPredictions from '../components/MatchPredictions';
 import MatchChat from '../components/MatchChat';
 import MatchAI from '../components/MatchAI';
+import WicketAlerts from '../components/WicketAlerts';
 import { useLiveMatch } from '../hooks/useLiveMatch';
 import { useBallsQuery, useScoreboardQuery } from '../services/matchApi';
 import type { RootState } from '../app/store';
@@ -99,6 +100,9 @@ export function MatchCentre() {
         {missing ? 'Match not found.' : 'Couldn’t load the latest scoreboard.'}
       </p>}
       {currentData && !missing && <Scoreboard board={currentData} />}
+      {currentData && !missing &&
+        <WicketAlerts matchId={currentData.match.publicId || currentData.match._id}
+          completed={currentData.match.status === 'COMPLETED'} />}
       {currentData && !missing && <MatchAI key={currentData.match._id} board={currentData} />}
       {currentData && history.currentData && !missing &&
         <MatchPredictions key={'picks:' + id} id={id} board={currentData} balls={history.currentData.balls} />}

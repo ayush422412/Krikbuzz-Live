@@ -12,6 +12,7 @@ import { Server } from '../../server/node_modules/socket.io/dist/index.js';
 const chrome = process.env.CHROME_PATH;
 assert(chrome, 'Set CHROME_PATH');
 const vite = await createServer({
+  cacheDir: 'node_modules/.vite-test-browser',
   plugins: [{ name: 'fixture-api', configureServer(server) { server.middlewares.use(handle); } }],
   server: { host: '127.0.0.1', port: 0, hmr: false, watch: null, open: false },
   define: { 'import.meta.env.VITE_API_BASE_URL': JSON.stringify('/api') },
@@ -19,6 +20,7 @@ const vite = await createServer({
 const io = new Server(vite.httpServer!, { path: '/ws' });
 let connections = 0;
 let ready = false;
+let attempts = 0;
 let finish: (message: string) => void;
 const line = (deliverySeq: number) => ({ matchId: 'demo', innings: 1, deliverySeq, text: 'Call ' + deliverySeq });
 io.on('connection', socket => {
@@ -48,6 +50,18 @@ async function handle(req: Connect.IncomingMessage, res: import('node:http').Ser
   }
   if (!url.startsWith('/api/')) return next();
   res.setHeader('Content-Type', 'application/json');
+  if (url === '/api/push/config') return res.end(JSON.stringify({ publicKey: 'test' }));
+  if (url === '/api/push/status') return res.end(JSON.stringify({ subscribed: false }));
+  if (url === '/api/push/subscribe') {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    const input = JSON.parse(body);
+    if (input.matchId !== 'demo' || input.userId || !(input.subscription?.endpoint || input.endpoint)) {
+      return res.writeHead(400).end('{}');
+    }
+    if (++attempts === 1) return res.writeHead(503).end('{}');
+    return res.end(JSON.stringify({ subscribed: req.method === 'POST' }));
+  }
   if (url.includes('/commentary')) return res.end(JSON.stringify({
     commentary: url.includes('/other/') ? [] : connections > 1 ? [line(1), line(2), line(3)] : [line(1)], nextSince: null,
   }));
@@ -64,6 +78,7 @@ try {
   await vite.listen();
   for (const width of [360, 1280]) {
     connections = 0;
+    attempts = 0;
     ready = false;
     const profile = await mkdtemp(join(tmpdir(), 'krikbuzz-ai-'));
     const result = new Promise<string>(resolve => { finish = resolve; });

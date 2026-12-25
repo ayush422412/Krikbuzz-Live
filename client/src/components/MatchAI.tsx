@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { aiApi } from '../services/aiApi';
 import { askError } from '../services/matchAI';
+import VoiceControls from './VoiceControls';
 import type { Scoreboard } from '../services/matchApi';
 
 const control = 'min-h-11 rounded-xl border px-3 text-sm font-semibold focus-visible:outline-2 disabled:opacity-50';
@@ -70,6 +71,10 @@ export default function MatchAI({ board: { match, innings } }: { board: Scoreboa
           </button>
         </div>
       </form>
+      <VoiceControls answer={result.data?.answer} fill={text => {
+        setQuestion(text);
+        input.current?.focus();
+      }} />
       <div aria-live="polite" className="space-y-1 wrap-anywhere">
         {result.originalArgs && <p><strong>You · </strong>{result.originalArgs.question}</p>}
         {result.data && <p><strong>AI answer · </strong>{result.data.answer}</p>}

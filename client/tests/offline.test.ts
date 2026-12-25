@@ -9,6 +9,7 @@ test('unavailable IndexedDB reports a read failure', async () => {
 
 test('offline mutations never reach the network and are not replayed', async t => {
   const vite = await createServer({
+    cacheDir: 'node_modules/.vite-test-offline',
     configFile: false, server: { middlewareMode: true, ws: false, hmr: false, watch: null },
     define: { 'import.meta.env.VITE_API_BASE_URL': JSON.stringify('http://localhost/api') },
   });
