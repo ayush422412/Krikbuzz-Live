@@ -1,5 +1,15 @@
 # Krikbuzz Live
 
+## Phase 10 – Installable app and offline access
+
+**Prompt 1 – PWA setup implemented**
+
+- The production Vite build generates sw.js from src/worker.ts. The root-scoped manifest opens / in standalone mode. Local PNG icons use the header’s cricket ball and green background.
+- The worker caches only the shell, offline page, manifest, icons and versioned build assets. App navigations use the network first. Failed navigations show offline.html. API calls, authenticated requests, writes and Socket.IO traffic stay outside the cache.
+- AppStatus shows connectivity, browser-supported installation and waiting updates. A user can activate an update and reload. The worker checks hourly while online and deletes only obsolete Krikbuzz shell caches.
+- TypeScript, build and all seven frontend tests passed. With CHROME_PATH set, node tests/pwa.browser.ts verified the built manifest, icon sizes, registration, login route, cache, API bypass, simulated dismissal, offline fallback and update notice. The Socket.IO browser fixture passed at 360 and 1280 pixels.
+- Deploy at the site root over HTTPS or localhost with SPA rewrites and real static files served directly. Installation depends on browser support. Native installation on physical devices remains unverified.
+
 ## Phase 9 – AI match features
 
 **Prompt 5 – Integration verified. All five prompts implemented.**
