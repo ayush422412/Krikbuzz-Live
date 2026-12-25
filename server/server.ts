@@ -10,6 +10,7 @@ import { startPredictionScoring } from './src/services/predictionScoring.ts';
 import OverResult from './src/models/OverResult.ts';
 import Prediction from './src/models/Prediction.ts';
 import Commentary from './src/models/Commentary.ts';
+import InningsSummary from './src/models/InningsSummary.ts';
 import { startCommentary } from './src/services/commentaryWorker.ts';
 import { startBallDistribution } from './src/services/ballDistribution.ts';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -31,7 +32,7 @@ try {
     }
   }
   await bootstrapAdmin();
-  await Promise.all([Prediction.init(), OverResult.init(), Commentary.init()]);
+  await Promise.all([Prediction.init(), OverResult.init(), Commentary.init(), InningsSummary.init()]);
   const io = attachSocketServer(server);
   const distribution = process.env.REDIS_URL
     ? await startBallDistribution(io, 'krikbuzz:socket:v1:' + mongoose.connection.name)

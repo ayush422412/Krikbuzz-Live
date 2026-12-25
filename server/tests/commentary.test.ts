@@ -9,6 +9,7 @@ import mongoose from 'mongoose';
 import app from '../src/app.ts';
 import { createRedisClient } from '../src/config/redis.ts';
 import Commentary from '../src/models/Commentary.ts';
+import InningsSummary from '../src/models/InningsSummary.ts';
 import Delivery from '../src/models/Delivery.ts';
 import Innings from '../src/models/Innings.ts';
 import Match from '../src/models/Match.ts';
@@ -32,6 +33,7 @@ async function watch(host: string, matchId: string, token: string) {
   const client = new WebSocket('ws://' + host + '/ws/?EIO=4&transport=websocket&matchId=' + matchId + '&since=0');
   await once(client, 'message');
   const balls: number[] = [];
+  const summaries: unknown[] = [];
   const updates: { deliverySeq: number; text: string }[] = [];
   let ready = false;
   client.addEventListener('message', ({ data }) => {
@@ -41,11 +43,12 @@ async function watch(host: string, matchId: string, token: string) {
     const [name, payload] = JSON.parse(packet.slice(2));
     if (name === 'replay:complete') ready = true;
     if (name === 'ball') balls.push(payload.seq);
+    if (name === 'innings:summary') summaries.push(payload);
     if (name === 'commentary:update') updates.push(payload);
   });
   client.send('40' + JSON.stringify({ token }));
   await until(() => ready);
-  return { client, balls, updates };
+  return { client, balls, updates, summaries };
 }
 
 test('commentary outbox survives retries, enqueue failure and worker restart without delaying ball events',
@@ -89,6 +92,7 @@ test('commentary outbox survives retries, enqueue failure and worker restart wit
     const other = await fixture('other');
     const innings = await Innings.create({
       matchId: match._id, inningsNumber: 1, battingTeam: 'teamA', bowlingTeam: 'teamB',
+      scoringState: { maxOvers: 1 },
     });
     const ball = { matchId: match.id, inningsId: innings.id, striker: 'Alex', nonStriker: 'Sam', bowler: 'Lee', batRuns: 2 };
     const fan = await registerUser({ name: 'Viewer', email: 'a@example.org', password: randomUUID() });
@@ -109,8 +113,16 @@ test('commentary outbox survives retries, enqueue failure and worker restart wit
     const read = (path: string) => http('http://' + host + '/api/matches/' + path);
     const calls: string[] = [];
     let reject = false;
+    let summaries = 0;
     t.mock.method(globalThis, 'fetch', async (url: string, options: RequestInit) => {
       assert.equal(url, 'https://api.openai.com/v1/chat/completions');
+      if (JSON.parse(String(options.body)).response_format.json_schema.name === 'innings_summary') {
+        summaries++;
+        if (summaries === 1) return new Response('', { status: 503 });
+        const highlights = summaries === 2 ? ['rate', 'rate', 'extras'] : ['batting', 'rate', 'extras'];
+        const content = JSON.stringify({ overview: 0, highlights });
+        return Response.json({ choices: [{ finish_reason: 'stop', message: { content } }] });
+      }
       calls.push(String(options.body));
       await gate;
       const line = { lead: '{bowler} to {batter}', outcome: reject || calls.length === 1 ? 'six and a wicket' : '2 runs off the bat' };
@@ -170,5 +182,31 @@ test('commentary outbox survives retries, enqueue failure and worker restart wit
     assert.equal((await read('missing/commentary')).status, 404);
     assert.equal((await read('demo/commentary?limit=101')).status, 400);
     assert.equal((await read('demo/commentary?since=-1')).status, 400);
+    await worker?.stop();
+    worker = undefined;
+    reject = false;
+    await persistDelivery(ball, 'fourth');
+    await persistDelivery(ball, 'fifth');
+    assert.equal(await InningsSummary.countDocuments(), 0);
+    const final = await persistDelivery(ball, 'sixth');
+    assert.deepEqual(await persistDelivery(ball, 'sixth'), final);
+    const path = 'demo/innings/1/summary';
+    assert.equal((await (await read(path)).json()).status, 'pending');
+    assert.equal(a.summaries.length, 0);
+    worker = await startCommentary(io);
+    await until(() => a.summaries.length === 1 && b.summaries.length === 1);
+    assert.equal(summaries, 3);
+    assert.equal(await InningsSummary.countDocuments(), 1);
+    assert.deepEqual(a.summaries, [{ matchId: match.id, innings: 1, status: 'completed' }]);
+    assert.deepEqual(b.summaries, a.summaries);
+    assert.deepEqual(outside.summaries, []);
+    assert.deepEqual(await (await read(path)).json(), {
+      matchId: match.id, innings: 1, status: 'completed',
+      summary: 'Alpha finished on 12/0 after 1.0 overs.',
+      highlights: ['Top score: 12 by Alex.', 'Run rate: 12.00 per over.', 'Extras contributed 0 runs.'],
+    });
+    assert.equal((await read('other/innings/1/summary')).status, 404);
+    assert.equal((await read('demo/innings/2/summary')).status, 404);
+    assert.equal((await read('demo/innings/0/summary')).status, 400);
     for (const viewer of [a, b, outside]) viewer.client.close();
   });

@@ -2,6 +2,13 @@
 
 ## Phase 9 – AI match features
 
+**Prompt 3 – Innings summaries implemented**
+
+- Delivery persistence writes a pending InningsSummary in the final ball transaction. A unique matchId and innings index prevents duplicates. The existing commentary worker recovers pending summaries on restart, uses a deterministic BullMQ job ID and retries up to three times.
+- The innings summary service checks runs, wickets and legal balls against persisted deliveries. OpenAI chooses an overview and three distinct highlights from server-calculated facts. The model defaults to gpt-4.1-mini and can be changed with OPENAI_SUMMARY_MODEL.
+- The summary controller and match router expose GET /api/matches/:id/innings/:innings/summary. Pending and failed records return their status. Completed records include summary and highlights. Socket.IO sends innings:summary with matchId, innings and completed status after saving.
+- Backend typecheck, build and 85 tests passed. The commentary integration test covers incomplete innings, duplicate completion, worker restart, provider failure, duplicate highlight rejection, persisted results and two-server room isolation. Provider responses were controlled. Existing completed innings are not backfilled. Without Redis or OPENAI_API_KEY new jobs remain pending.
+
 **Prompt 2 – Ask the Match implemented**
 
 - Authenticated users can POST a question of up to 400 characters to `/api/matches/:id/ask`. The response contains only `answer`. The shared rate limiter allows 10 requests per user per minute across matches.

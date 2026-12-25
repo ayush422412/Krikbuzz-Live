@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import { createRedisClient } from '../config/redis.ts';
 import * as records from '../repositories/commentaryRepository.ts';
 import { generateCommentary } from './commentaryGenerator.ts';
+import { claimSummary, failSummary, generateSummary } from './inningsSummary.ts';
 import { publicCommentary } from './commentaryService.ts';
 import { deliveryEvents } from './deliveryTransaction.ts';
 import type { LiveServer } from '../sockets/index.ts';
@@ -26,24 +27,41 @@ export async function startCommentary(io: LiveServer) {
   } });
   const worker = new Worker<Task>(name, async job => {
     const { id } = job.data;
+    const summary = job.name === 'summary';
     try {
+      if (summary) {
+        const saved = await generateSummary(id);
+        if (saved) io.to(matchRoom(String(saved.matchId))).emit('innings:summary', {
+          matchId: String(saved.matchId), innings: saved.innings, status: 'completed',
+        });
+        return;
+      }
       const facts = await records.deliveryFacts(id);
       if (!facts) return;
       const text = await generateCommentary(facts);
       const saved = await records.finish(id, text);
       if (saved) io.to(matchRoom(String(saved.matchId))).emit('commentary:update', publicCommentary(saved));
     } catch {
-      if (job.attemptsMade + 1 >= attempts) await records.fail(id);
-      throw new Error('Commentary generation failed');
+      if (job.attemptsMade + 1 >= attempts) await (summary ? failSummary(id) : records.fail(id));
+      throw new Error('Match AI generation failed');
     }
   }, { connection, concurrency: 3 });
   worker.on('error', () => logger.warn('Commentary worker connection interrupted'));
   queue.on('error', () => logger.warn('Commentary queue connection interrupted'));
-  worker.on('failed', job => logger.warn({ attempt: job?.attemptsMade }, 'Commentary attempt failed'));
+  worker.on('failed', job => logger.warn({ task: job?.name, attempt: job?.attemptsMade }, 'Match AI attempt failed'));
 
   let stopping = false;
   let active: Promise<void> | undefined;
   async function reconcile() {
+    for (let i = 0; i < 5 && !stopping; i++) {
+      const row = await claimSummary();
+      if (!row) break;
+      const jobId = 'summary-' + row.matchId + '-' + row.innings;
+      const id = String(row._id);
+      const state = await queue.getJobState(jobId);
+      if (state === 'failed') await failSummary(id);
+      else if (state === 'unknown') await queue.add('summary', { id }, { jobId });
+    }
     for (let i = 0; i < 25 && !stopping; i++) {
       const row = await records.claimDue();
       if (!row) return;

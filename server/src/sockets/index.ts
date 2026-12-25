@@ -14,6 +14,7 @@ import { deliveryEvents, type CommittedBall } from '../services/deliveryTransact
 
 type ClientEvents = MatchRoomEvents;
 type ServerEvents = BallEvents & ReplayEvents & ChatEvents & {
+  'innings:summary': (event: { matchId: string; innings: number; status: 'completed' }) => void;
   'commentary:update': (event: ReturnType<typeof publicCommentary>) => void;
 };
 interface InterServerEvents {

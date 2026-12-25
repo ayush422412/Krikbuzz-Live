@@ -6,6 +6,7 @@ import * as repository from '../repositories/deliveryRepository.ts';
 import { resolveMatchId } from '../repositories/matchRepository.ts';
 import { queueOver } from '../repositories/predictionRepository.ts';
 import { recordPending } from '../repositories/commentaryRepository.ts';
+import InningsSummary from '../models/InningsSummary.ts';
 import { applyValidatedDelivery } from '../scoring/innings.ts';
 import { deliveryInputSchema, type DeliveryInput } from '../scoring/validation.ts';
 import { isLegalDelivery } from '../scoring/calculations.ts';
@@ -50,6 +51,9 @@ export async function persistDelivery(input: DeliveryInput, eventId: string, tra
       scoringState: { striker, nonStriker, dismissedBatters, target, maxOvers },
     });
     await innings.save({ session });
+    if (score.status === 'COMPLETED') {
+      await new InningsSummary({ matchId: match._id, innings: innings.inningsNumber }).save({ session });
+    }
     if (overEnded || score.status === 'COMPLETED') {
       await queueOver({
         matchId: match._id, innings: innings.inningsNumber, over: delivery.over,
