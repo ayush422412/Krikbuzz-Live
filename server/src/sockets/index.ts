@@ -6,13 +6,16 @@ import { authenticateSocket, type SocketData } from './authenticate.ts';
 import { registerMatchRooms, type MatchRoomEvents } from './matchRooms.ts';
 import { registerBallBroadcast, type BallEvents } from './ballBroadcast.ts';
 import { registerChatBroadcast, type ChatEvents } from './chatBroadcast.ts';
+import type { publicCommentary } from '../services/commentaryService.ts';
 import { prepareReplay, type ReplayEvents } from './replay.ts';
 import { startReplay } from './matchFeed.ts';
 import { attemptLimit, protectSocket } from './limits.ts';
 import { deliveryEvents, type CommittedBall } from '../services/deliveryTransaction.ts';
 
 type ClientEvents = MatchRoomEvents;
-type ServerEvents = BallEvents & ReplayEvents & ChatEvents;
+type ServerEvents = BallEvents & ReplayEvents & ChatEvents & {
+  'commentary:update': (event: ReturnType<typeof publicCommentary>) => void;
+};
 interface InterServerEvents {
   'match:committed': (ball: CommittedBall) => void;
 }

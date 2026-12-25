@@ -9,6 +9,8 @@ import { startSimulator } from './src/simulator/lifecycle.ts';
 import { startPredictionScoring } from './src/services/predictionScoring.ts';
 import OverResult from './src/models/OverResult.ts';
 import Prediction from './src/models/Prediction.ts';
+import Commentary from './src/models/Commentary.ts';
+import { startCommentary } from './src/services/commentaryWorker.ts';
 import { startBallDistribution } from './src/services/ballDistribution.ts';
 import { setTimeout as delay } from 'node:timers/promises';
 import { once } from 'node:events';
@@ -29,7 +31,7 @@ try {
     }
   }
   await bootstrapAdmin();
-  await Promise.all([Prediction.init(), OverResult.init()]);
+  await Promise.all([Prediction.init(), OverResult.init(), Commentary.init()]);
   const io = attachSocketServer(server);
   const distribution = process.env.REDIS_URL
     ? await startBallDistribution(io, 'krikbuzz:socket:v1:' + mongoose.connection.name)
@@ -42,6 +44,7 @@ try {
   logger.info({ port }, 'Krikbuzz Live backend listening');
   const simulator = startSimulator();
   const scoring = startPredictionScoring();
+  const commentary = await startCommentary(io);
 
   async function shutdown() {
     app.locals.realtimeAvailable = undefined;
@@ -51,7 +54,7 @@ try {
       process.exit(1);
     }, 20000).unref();
     // Socket.IO closes its clients and the shared HTTP listener.
-    await Promise.all([io.close(), simulator.stop(), scoring.stop()]);
+    await Promise.all([io.close(), simulator.stop(), scoring.stop(), commentary?.stop()]);
     await distribution?.stop();
     if (redisClient?.isOpen) redisClient.destroy();
     await mongoose.disconnect();

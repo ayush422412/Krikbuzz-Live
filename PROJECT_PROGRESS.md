@@ -1,5 +1,16 @@
 # Krikbuzz Live
 
+## Phase 9 – AI match features
+
+**Prompt 1 – Asynchronous ball commentary implemented**
+
+- Each new delivery and its pending `Commentary` record commit together. The record references the delivery and has a unique index on matchId and deliverySeq. A rolled-back delivery creates no work. Older deliveries are not backfilled.
+- `commentaryWorker.ts` uses BullMQ with the existing Redis client factory. After a committed ball, a background task queues the MongoDB record ID under a deterministic match-and-sequence job ID. A three-second scan recovers outstanding work, including failed enqueues after a 30-second claim expires. The worker makes up to three generation attempts with exponential backoff. Exhausted records stay failed without text.
+- `commentaryGenerator.ts` uses OpenAI structured outputs. The model combines a lead and outcome from phrases allowed by the persisted delivery. The server validates both and fills in names locally. No chat, player names or later scores go into the prompt. Four or six runs alone do not prove a boundary.
+- The worker publishes `commentary:update` to the existing match room only after the completed write. The payload contains matchId, innings, deliverySeq, text and timestamp. The ball contract is unchanged. Live updates can finish out of order. Read completed calls in ascending order with `GET /api/matches/:id/commentary?since=0&limit=25`. Pass nextSince as since for another page, up to 100 entries. Refresh earlier ranges to pick up late results.
+- Set REDIS_URL and OPENAI_API_KEY in the server environment. OPENAI_COMMENTARY_MODEL defaults to gpt-4.1-mini. Missing configuration pauses the worker. Pending rows will be processed when configured and restarted, which can incur API charges.
+- Backend type checking and build passed. All 84 backend tests passed. The expanded commentary test also passed with two Socket.IO servers and real Redis, BullMQ and MongoDB. It covered shared Demo updates, room isolation, delayed AI, unsupported claims, duplicate delivery retries, rollback, worker shutdown, restart, enqueue recovery, failed jobs and pagination. OpenAI responses were controlled in tests. Live generation is unverified because no runtime key was configured.
+
 ## Phase 8 – Fan chat
 
 **Prompt 5 – Integration verified. All five implementation prompts are complete.**

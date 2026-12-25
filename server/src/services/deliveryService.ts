@@ -5,6 +5,7 @@ import { matchIdentifier } from '../validators/matchValidator.ts';
 import * as repository from '../repositories/deliveryRepository.ts';
 import { resolveMatchId } from '../repositories/matchRepository.ts';
 import { queueOver } from '../repositories/predictionRepository.ts';
+import { recordPending } from '../repositories/commentaryRepository.ts';
 import { applyValidatedDelivery } from '../scoring/innings.ts';
 import { deliveryInputSchema, type DeliveryInput } from '../scoring/validation.ts';
 import { isLegalDelivery } from '../scoring/calculations.ts';
@@ -54,6 +55,9 @@ export async function persistDelivery(input: DeliveryInput, eventId: string, tra
         matchId: match._id, innings: innings.inningsNumber, over: delivery.over,
       }, innings._id, session);
     }
+    await recordPending({
+      matchId: match._id, deliveryId: saved._id, innings: innings.inningsNumber, deliverySeq: seq,
+    }, session);
     balls.push(ballPayload(saved.toObject({ versionKey: false }), innings));
     return { id: saved._id.toString(), seq };
   }

@@ -477,7 +477,7 @@ async function backendProcess(t: TestContext) {
   assert(host === 'localhost' || host === '127.0.0.1');
   const child = fork(new URL('./fixtures/backend.ts', import.meta.url), [], {
     execArgv: [], env: {
-      ...process.env, PORT: '0', LOG_LEVEL: 'warn', NODE_ENV: 'test',
+        ...process.env, PORT: '0', LOG_LEVEL: 'warn', NODE_ENV: 'test', OPENAI_API_KEY: '',
       MONGODB_URI: 'mongodb://' + host + ':' + port + '/' + dbName + '?directConnection=true',
     },
   });
