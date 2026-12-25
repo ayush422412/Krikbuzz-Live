@@ -33,6 +33,11 @@ sw.addEventListener('fetch', event => {
     if (!/^\/(?:index\.html|login|signup|admin|leaderboard|matches(?:\/[^/]+)?)?\/?$/.test(url.pathname)) return;
     event.respondWith(fetch(request).catch(async () => {
       const cache = await caches.open(cacheName);
+      if (/^\/(?:matches(?:\/[^/]+)?)?\/?$/.test(url.pathname)) {
+        const index = await cache.match('/index.html');
+        if (index) return new Response((await index.text()).replace('<html ', '<html data-offline '),
+          { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+      }
       return await cache.match('/offline.html') ?? Response.error();
     }));
   } else if (!url.search && shell.paths.includes(url.pathname)) {

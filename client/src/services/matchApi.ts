@@ -1,4 +1,5 @@
 import { baseApi } from './baseApi';
+import { saveCard } from './scorecards';
 
 export type MatchStatus = 'LIVE' | 'UPCOMING' | 'COMPLETED';
 export type SimulatorAction = 'start' | 'pause' | 'resume' | 'stop';
@@ -132,6 +133,14 @@ export const matchApi = baseApi.enhanceEndpoints({ addTagTypes: ['Matches', 'Sco
     }),
     scoreboard: build.query<Scoreboard, string>({
       query: id => 'matches/' + encodeURIComponent(id) + '/scoreboard',
+      async onQueryStarted(id, { queryFulfilled }) {
+        try {
+          const { data } = await queryFulfilled;
+          if (id === data.match.publicId || id === data.match._id) await saveCard(data);
+        } catch {
+          // A failed request or unavailable storage must leave live scoring usable.
+        }
+      },
       providesTags: (_data, _error, id) => [{ type: 'Scoreboard', id }],
     }),
   }),

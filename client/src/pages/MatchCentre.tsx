@@ -76,7 +76,7 @@ export function Matches() {
 export function MatchCentre() {
   const { id = '' } = useParams();
   const { currentData, error, refetch, isFetching } = useScoreboardQuery(id, {
-    refetchOnMountOrArgChange: true,
+    refetchOnMountOrArgChange: 1,
   });
   const history = useBallsQuery(id, { refetchOnMountOrArgChange: true });
   const missing = error && 'status' in error && error.status === 404;

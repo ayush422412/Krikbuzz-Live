@@ -2,6 +2,13 @@
 
 ## Phase 10 – Installable app and offline access
 
+**Prompt 2 – Offline scorecards implemented**
+
+- Successful scoreboard reads save up to ten public scorecards in IndexedDB, keyed by public ID or MongoDB ID. Demo uses demo. The offline page reuses Scoreboard with the last successful timestamp, recent balls, teams and squads. Public uploaded WebP images get small local thumbnails when available. External logo URLs are excluded to avoid storing credentials or contacting third parties.
+- Offline navigation opens the saved match or list from the cached shell. Only public data is available. Chat, Ask, predictions and all other mutations are unavailable and never queued. Reconnecting refreshes the selected match before leaving the stale view. Failed refreshes can be retried.
+- Updated App, AppStatus, MatchCentre, the worker and RTK Query services. Added pages/Offline.tsx and services/scorecards.ts. TypeScript and production build passed. Nine frontend tests passed including blocked writes and unavailable storage. Chrome checked failed navigation, Demo and internal ID lookup, stale timestamps, refresh, private field exclusion, empty and corrupt records. The AI and Socket.IO fixture passed at 360 and 1280 pixels.
+- Browser checks used controlled responses and network failures. Physical devices and image availability across external hosts were not tested. Clearing site storage removes saved scores.
+
 **Prompt 1 – PWA setup implemented**
 
 - The production Vite build generates sw.js from src/worker.ts. The root-scoped manifest opens / in standalone mode. Local PNG icons use the header’s cricket ball and green background.

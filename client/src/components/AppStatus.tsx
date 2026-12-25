@@ -6,7 +6,7 @@ interface InstallEvent extends Event {
 }
 
 export default function AppStatus() {
-  const [online, setOnline] = useState(navigator.onLine);
+  const [online, setOnline] = useState(navigator.onLine && !document.documentElement.hasAttribute('data-offline'));
   const [install, setInstall] = useState<InstallEvent>();
   const prompted = useRef(false);
   const [update, setUpdate] = useState<ServiceWorker>();
@@ -30,11 +30,13 @@ export default function AppStatus() {
     window.addEventListener('beforeinstallprompt', offer);
     window.addEventListener('appinstalled', installed);
     window.addEventListener('online', network);
+    window.addEventListener('scorecard-restored', network);
     window.addEventListener('offline', network);
     return () => {
       window.removeEventListener('beforeinstallprompt', offer);
       window.removeEventListener('appinstalled', installed);
       window.removeEventListener('online', network);
+      window.removeEventListener('scorecard-restored', network);
       window.removeEventListener('offline', network);
     };
   }, []);

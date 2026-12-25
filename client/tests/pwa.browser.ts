@@ -59,9 +59,50 @@ async function exercise() {
   await new Promise(resolve => setTimeout(resolve, 100));
   if (button() || prompts !== 1 || document.body.innerText.includes('Live installed.')) throw new Error('repeated offer');
   const frame = document.createElement('iframe');
-  frame.src = '/matches/offline-test';
+  frame.src = '/admin';
   document.body.append(frame);
   await wait(() => !!frame.contentDocument?.body?.innerText.includes('Krikbuzz Live is offline'), 'fallback');
+  frame.src = '/matches/offline-test';
+  await wait(() => !!frame.contentDocument?.body?.innerText.includes('No saved scorecard'), 'uncached match');
+  const teamA = { name: 'Alpha', code: 'AL' };
+  const teamB = { name: 'Beta', code: 'BT' };
+  const board = {
+    match: { _id: 'internal', publicId: 'demo', currentInnings: 1, teamA, teamB, title: 'Shared match',
+      format: 'T20', venue: 'Ground', status: 'LIVE', startTime: new Date().toISOString(), token: 'never-save' },
+    innings: { _id: 'one', inningsNumber: 1, status: 'IN_PROGRESS', battingTeam: teamA, bowlingTeam: teamB,
+      totalRuns: 12, totalWickets: 1, legalBalls: 6, overs: '1.0', ballsRemaining: 114, currentRunRate: 12,
+      extras: { wides: 0, noBalls: 0, byes: 0, legByes: 0, penaltyRuns: 0 } },
+    recentDeliveries: [], chat: 'never-save',
+  };
+  const refresh = async (score: number) => {
+    const view = frame.contentWindow!;
+    view.fetch = async () => Response.json({ ...board, innings: { ...board.innings, totalRuns: score } });
+    if (score === 12) view.dispatchEvent(new Event('online'));
+    else frame.contentDocument!.querySelector('button')!.click();
+    await wait(() => frame.contentWindow?.location.pathname === '/login', 'public refresh');
+    frame.src = '/matches/internal';
+    await wait(() => !!frame.contentDocument?.body?.innerText.includes(score + '/1'), 'cached score ' + score);
+    if (!frame.contentDocument!.querySelector('time') || frame.contentDocument!.querySelector('form')) throw new Error('read-only');
+  };
+  frame.src = '/matches/demo';
+  await wait(() => frame.contentWindow?.location.pathname === '/matches/demo' &&
+    !!frame.contentDocument?.body?.innerText.includes('No saved scorecard'), 'Demo empty');
+  await refresh(12);
+  await refresh(18);
+  const db = await new Promise<IDBDatabase>(resolve => {
+    const open = indexedDB.open('krikbuzz-public');
+    open.onsuccess = () => resolve(open.result);
+  });
+  const rows = await new Promise<{ id: string }[]>(resolve => {
+    const read = db.transaction('cards').objectStore('cards').getAll();
+    read.onsuccess = () => resolve(read.result);
+  });
+  if (rows.length !== 1 || rows[0].id !== 'demo' || JSON.stringify(rows).includes('never-save')) throw new Error('public fields');
+  db.transaction('cards', 'readwrite').objectStore('cards').put({ id: 'other', board: null, savedAt: Date.now() });
+  db.close();
+  frame.src = '/matches/other';
+  await wait(() => !!frame.contentDocument?.body?.innerText.includes('No saved scorecard'), 'corrupt cache');
+  frame.remove();
   await fetch('/change-worker', { method: 'POST' });
   await (await navigator.serviceWorker.ready).update();
   await wait(() => document.body.innerText.includes('Update available'), 'waiting update');
@@ -74,7 +115,7 @@ const types: Record<string, string> = { '.html': 'text/html', '.js': 'text/javas
   '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 const server = createServer(async (req, res) => {
   const path = new URL(req.url!, 'http://localhost').pathname;
-  if (path === '/matches/offline-test') return req.socket.destroy();
+  if (path.startsWith('/matches/') || path === '/admin') return req.socket.destroy();
   if (path.startsWith('/api/')) return res.end(req.method);
   if (path === '/change-worker') { changed = true; return res.end(); }
   if (path.startsWith('/result/')) { finish(decodeURIComponent(path.slice(8))); return res.end(); }
@@ -98,7 +139,7 @@ const child = spawn(chrome, ['--headless', '--no-first-run', '--disable-backgrou
 const timer = setTimeout(() => finish('timeout'), 35000);
 try {
   assert.equal(await result, 'pass');
-  console.log('Manifest, production registration, login routing, shell cache, API bypass, dismissal, fallback and update passed');
+  console.log('Manifest, worker, login, shell, API bypass, dismissal, fallback, offline Demo, refresh, isolation and update passed');
 } finally {
   clearTimeout(timer);
   server.close();

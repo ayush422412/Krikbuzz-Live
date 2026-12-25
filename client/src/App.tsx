@@ -1,6 +1,8 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
+import { BrowserRouter, Navigate, Route, Routes, useMatch } from 'react-router';
+import Offline from './pages/Offline';
+import { matchApi } from './services/matchApi';
 import type { AppDispatch, RootState } from './app/store';
 import AppLayout from './layouts/AppLayout';
 import { Home, Matches, Leaderboard, MatchCentre } from './pages/MatchCentre';
@@ -11,6 +13,53 @@ import Admin from './pages/Admin';
 import ProtectedRoute from './routes/ProtectedRoute';
 
 export default function App() {
+  return <BrowserRouter><Connection /></BrowserRouter>;
+}
+
+function Connection() {
+  const id = useMatch('/matches/:id')?.params.id;
+  const [offline, setOffline] = useState(() => !navigator.onLine || document.documentElement.hasAttribute('data-offline'));
+  const [refreshing, setRefreshing] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const dispatch = useDispatch<AppDispatch>();
+  useEffect(() => {
+    function lost() { setOffline(true); setRefreshing(false); }
+    function reconnect() {
+      if (offline && navigator.onLine) setRefreshing(true);
+    }
+    window.addEventListener('offline', lost);
+    window.addEventListener('online', reconnect);
+    return () => {
+      window.removeEventListener('offline', lost);
+      window.removeEventListener('online', reconnect);
+    };
+  }, [offline]);
+  useEffect(() => {
+    if (!refreshing) return;
+    let active = true;
+    async function resume() {
+      const result = id && await dispatch(matchApi.endpoints.scoreboard.initiate(id, {
+        subscribe: false, forceRefetch: true,
+      }));
+      if (!active) return;
+      setRefreshing(false);
+      if (!navigator.onLine || (result && result.isError)) setFailed(true);
+      else {
+        setFailed(false);
+        setOffline(false);
+        document.documentElement.removeAttribute('data-offline');
+        window.dispatchEvent(new Event('scorecard-restored'));
+      }
+    }
+    void resume();
+    return () => { active = false; };
+  }, [refreshing, id, dispatch]);
+  if (offline) return <Offline refreshing={refreshing} failed={failed}
+    retry={() => setRefreshing(true)} />;
+  return <OnlineApp />;
+}
+
+function OnlineApp() {
   const { status } = useSelector((state: RootState) => state.auth);
   const dispatch = useDispatch<AppDispatch>();
   const checking = status === 'checking';
@@ -37,7 +86,6 @@ export default function App() {
   }
 
   return (
-    <BrowserRouter>
       <Routes>
         <Route element={<ProtectedRoute roles={['fan', 'admin']} />}>
           <Route element={<AppLayout />}>
@@ -54,6 +102,5 @@ export default function App() {
         <Route path="/signup" element={<AuthPage key="signup" signup />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-    </BrowserRouter>
   );
 }
