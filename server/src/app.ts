@@ -8,6 +8,7 @@ import rootRouter from './routes/root.ts';
 import authRouter from './routes/auth.ts';
 import matchesRouter from './routes/matches.ts';
 import images from './routes/images.ts';
+import push from './routes/push.ts';
 
 const app = express();
 
@@ -18,6 +19,7 @@ app.use(express.json());
 app.use('/', rootRouter);
 app.use('/api/auth', authRouter);
 app.use('/api/matches', matchesRouter);
+app.use('/api/push', push);
 app.use(notFound);
 app.use(errorHandler);
 

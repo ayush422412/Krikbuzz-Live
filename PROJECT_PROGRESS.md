@@ -2,6 +2,13 @@
 
 ## Phase 10 – Installable app and offline access
 
+**Prompt 3 – Wicket alert backend implemented**
+
+- Configure REDIS_URL, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT (mailto contact or HTTPS URL) on the server. GET /api/push/config returns publicKey or null. Missing configuration disables sending and new subscriptions. The private key stays on the server.
+- Fans POST { matchId, subscription } to /api/push/subscribe. The subscription contains endpoint and keys (p256dh and auth). POST /api/push/status accepts endpoint and matchId. DELETE /api/push/subscribe takes endpoint and optionally matchId to remove one preference or the device. PushSubscription has a unique endpoint, a server-verified owner and indexed match preferences. Only supported browser push hosts are accepted.
+- A wicket saves a five-minute WicketAlert record in the delivery transaction. After commit the BullMQ worker uses match ID and sequence as its job ID. A recovery scan picks up missed enqueues. The worker checks persisted dismissal details and current fan preferences. It claims each device before sending, removes expired devices on 404/410 and retries explicit 429 or server rejections up to three total attempts. Ambiguous timeouts or crashes after a claim may lose an alert because the worker avoids resending it.
+- Backend typecheck, build and 86 tests passed. tests/push.test.ts used isolated MongoDB, Redis, real VAPID request generation and controlled provider responses. It covered access, duplicate and invalid devices, opt-out, rollback, non-wickets, duplicate processing, retries, expiry, shutdown and missing configuration. No external push was sent.
+
 **Prompt 2 – Offline scorecards implemented**
 
 - Successful scoreboard reads save up to ten public scorecards in IndexedDB, keyed by public ID or MongoDB ID. Demo uses demo. The offline page reuses Scoreboard with the last successful timestamp, recent balls, teams and squads. Public uploaded WebP images get small local thumbnails when available. External logo URLs are excluded to avoid storing credentials or contacting third parties.

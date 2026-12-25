@@ -12,6 +12,9 @@ import Prediction from './src/models/Prediction.ts';
 import Commentary from './src/models/Commentary.ts';
 import InningsSummary from './src/models/InningsSummary.ts';
 import { startCommentary } from './src/services/commentaryWorker.ts';
+import { startWicketPush } from './src/services/wicketPush.ts';
+import PushSubscription from './src/models/PushSubscription.ts';
+import WicketAlert from './src/models/WicketAlert.ts';
 import { startBallDistribution } from './src/services/ballDistribution.ts';
 import { setTimeout as delay } from 'node:timers/promises';
 import { once } from 'node:events';
@@ -32,6 +35,7 @@ try {
     }
   }
   await bootstrapAdmin();
+  await Promise.all([PushSubscription.init(), WicketAlert.init()]);
   await Promise.all([Prediction.init(), OverResult.init(), Commentary.init(), InningsSummary.init()]);
   const io = attachSocketServer(server);
   const distribution = process.env.REDIS_URL
@@ -46,6 +50,7 @@ try {
   const simulator = startSimulator();
   const scoring = startPredictionScoring();
   const commentary = await startCommentary(io);
+  const push = await startWicketPush();
 
   async function shutdown() {
     app.locals.realtimeAvailable = undefined;
@@ -55,7 +60,7 @@ try {
       process.exit(1);
     }, 20000).unref();
     // Socket.IO closes its clients and the shared HTTP listener.
-    await Promise.all([io.close(), simulator.stop(), scoring.stop(), commentary?.stop()]);
+    await Promise.all([io.close(), simulator.stop(), scoring.stop(), commentary?.stop(), push?.stop()]);
     await distribution?.stop();
     if (redisClient?.isOpen) redisClient.destroy();
     await mongoose.disconnect();
