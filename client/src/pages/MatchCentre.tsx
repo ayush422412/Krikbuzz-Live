@@ -5,6 +5,7 @@ import Scoreboard from '../components/Scoreboard';
 import BallFeed from '../components/BallFeed';
 import MatchPredictions from '../components/MatchPredictions';
 import MatchChat from '../components/MatchChat';
+import MatchAI from '../components/MatchAI';
 import { useLiveMatch } from '../hooks/useLiveMatch';
 import { useBallsQuery, useScoreboardQuery } from '../services/matchApi';
 import type { RootState } from '../app/store';
@@ -80,7 +81,7 @@ export function MatchCentre() {
   const history = useBallsQuery(id, { refetchOnMountOrArgChange: true });
   const missing = error && 'status' in error && error.status === 404;
   const active = !missing && history.currentData;
-  const { connection, chat } = useLiveMatch(id, history.currentData?.balls.at(-1)?.seq ?? 0,
+  const { connection, chat, commentary } = useLiveMatch(id, history.currentData?.balls.at(-1)?.seq ?? 0,
     active ? currentData?.match._id : undefined);
   const refreshing = isFetching || history.isFetching;
   return (
@@ -98,13 +99,14 @@ export function MatchCentre() {
         {missing ? 'Match not found.' : 'Couldn’t load the latest scoreboard.'}
       </p>}
       {currentData && !missing && <Scoreboard board={currentData} />}
+      {currentData && !missing && <MatchAI key={currentData.match._id} board={currentData} />}
       {currentData && history.currentData && !missing &&
         <MatchPredictions key={'picks:' + id} id={id} board={currentData} balls={history.currentData.balls} />}
       {!currentData && isFetching && <p role="status">Loading scoreboard…</p>}
       {currentData && !missing &&
         <MatchChat key={'chat:' + id} id={currentData.match._id} ref={chat} />}
       {!missing && (
-        <BallFeed key={id} balls={history.currentData?.balls} failed={history.isError} />
+        <BallFeed key={id} id={currentData?.match._id} ref={commentary} balls={history.currentData?.balls} failed={history.isError} />
       )}
     </section>
   );

@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useImperativeHandle, useState, type Ref } from 'react';
+import { aiApi } from '../services/aiApi';
+import { addLines, type Commentary } from '../services/matchAI';
 import type { Delivery, Extras } from '../services/matchApi';
 
 const pageSize = 12;
@@ -10,7 +12,7 @@ function describeExtras(extras: Extras) {
   }).filter(([, runs]) => runs > 0).map(([label, runs]) => label + ' ' + runs).join(' · ');
 }
 
-function DeliveryRow({ ball, latest }: { ball: Delivery; latest: boolean }) {
+function DeliveryRow({ ball, latest, line }: { ball: Delivery; latest: boolean; line?: Commentary }) {
   const extras = describeExtras(ball.extras);
   const boundary = ball.runs === 4 || ball.runs === 6;
   const colour = ball.wicket ? 'bg-rose-100 text-rose-900'
@@ -28,6 +30,11 @@ function DeliveryRow({ ball, latest }: { ball: Delivery; latest: boolean }) {
       </div>
       <div>
         <p className="font-semibold">{ball.bowler} to {ball.batsman}</p>
+        {line && line.matchId === ball.matchId && line.deliverySeq === ball.seq && (
+          <p className="mt-2 text-sm leading-relaxed wrap-anywhere">
+            <strong className="text-emerald-800 dark:text-lime-300">AI commentary · </strong>{line.text}
+          </p>
+        )}
         <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
           <span className={'rounded-lg px-2 py-1 font-bold ' + colour}>
             {ball.wicket && 'Wicket · '}
@@ -46,17 +53,28 @@ function DeliveryRow({ ball, latest }: { ball: Delivery; latest: boolean }) {
   );
 }
 
-export default function BallFeed({ balls, failed }: { balls?: Delivery[]; failed: boolean }) {
+export default function BallFeed({ balls, failed, id, ref }: {
+  balls?: Delivery[]; failed: boolean; id?: string; ref: Ref<(line: Commentary) => void>;
+}) {
+  const history = aiApi.useCommentaryQuery(id ?? '', { skip: !id, refetchOnMountOrArgChange: true });
+  // Keep live arrivals visible even while the initial paginated read is in flight.
+  const [live, setLive] = useState<Record<number, Commentary>>({});
+  useImperativeHandle(ref, () => line => {
+    if (id && line.matchId === id) setLive(old => old[line.deliverySeq] ? old : addLines(id, { ...old }, [line]));
+  }, [id]);
   const [limit, setLimit] = useState(pageSize);
   return (
     <section className="panel" aria-labelledby="feed-title">
       <h2 id="feed-title" className="text-lg font-bold">Ball by ball</h2>
+      {history.isLoading && <p role="status">Loading commentary…</p>}
+      {history.isError && <button className="min-h-11 underline" onClick={() => history.refetch()}>Retry commentary</button>}
       {failed && <p role="alert">Couldn’t update delivery history. Use Retry above.</p>}
       {!failed && !balls?.length && <p role="status">{balls ? 'No deliveries yet.' : 'Loading deliveries…'}</p>}
       {balls && (
         <ol className="divide-y divide-slate-200 dark:divide-slate-700">
           {balls.slice(-limit).reverse().map((ball, index) => (
-            <DeliveryRow key={ball.seq} ball={ball} latest={index === 0} />
+            <DeliveryRow key={ball.seq} ball={ball} latest={index === 0}
+              line={live[ball.seq] ?? history.currentData?.[ball.seq]} />
           ))}
         </ol>
       )}

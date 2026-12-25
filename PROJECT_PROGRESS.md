@@ -2,6 +2,12 @@
 
 ## Phase 9 – AI match features
 
+**Prompt 4 – Match centre AI integration implemented**
+
+- MatchCentre and MatchAI show suggested questions, API answers and completed innings with three highlights. The RTK Query endpoints in aiApi.ts read match details, summaries and paginated commentary, and POST only the question to Ask.
+- BallFeed matches commentary to the match ID and ball sequence. useLiveMatch uses the existing socket for commentary:update and innings:summary. Replay completion refreshes persisted commentary and unresolved summaries. Earlier commentary gaps are checked because workers can finish out of order.
+- TypeScript, production build and seven frontend tests passed. tests/ai.test.ts covers match isolation, deduplication, paged recovery, targeted summary refresh, Ask requests, safe errors and rendered feed and summary markup using controlled responses. Browser interaction, viewport checks and live provider testing remain unverified.
+
 **Prompt 3 – Innings summaries implemented**
 
 - Delivery persistence writes a pending InningsSummary in the final ball transaction. A unique matchId and innings index prevents duplicates. The existing commentary worker recovers pending summaries on restart, uses a deterministic BullMQ job ID and retries up to three times.

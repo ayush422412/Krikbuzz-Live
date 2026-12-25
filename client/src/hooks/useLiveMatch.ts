@@ -6,6 +6,8 @@ import type { AppDispatch } from '../app/store';
 import { logout } from '../features/auth/authSlice';
 import { session } from '../features/auth/session';
 import { matchApi, type Delivery } from '../services/matchApi';
+import { aiApi } from '../services/aiApi';
+import type { Commentary, SummaryReady } from '../services/matchAI';
 
 interface Cursor { matchId: string; seq: number }
 interface Ball extends Cursor {
@@ -14,6 +16,8 @@ interface Ball extends Cursor {
   delivery: Omit<Delivery, 'matchId' | 'inningsId' | 'seq'>;
 }
 interface Events {
+  'commentary:update': (line: Commentary) => void;
+  'innings:summary': (event: SummaryReady) => void;
   'chat:message': ChatFeed['receive'];
   ball: (event: Ball) => void;
   'replay:complete': (cursor: Cursor) => void;
@@ -21,6 +25,7 @@ interface Events {
 
 export function useLiveMatch(id: string, historySeq: number, matchId?: string) {
   const chat = useRef<ChatFeed>(null);
+  const commentary = useRef<((line: Commentary) => void) | null>(null);
   const dispatch = useDispatch<AppDispatch>();
   const snapshotSeq = useEffectEvent(() => historySeq);
   const [status, setStatus] = useState('Connecting…');
@@ -28,6 +33,7 @@ export function useLiveMatch(id: string, historySeq: number, matchId?: string) {
   useEffect(() => {
     if (!matchId) return;
     let processed = snapshotSeq();
+    const ready = new Set<number>();
     const latest = () => Math.max(processed, snapshotSeq());
     let socket: Socket<Events>;
     let retry: number | undefined;
@@ -62,6 +68,14 @@ export function useLiveMatch(id: string, historySeq: number, matchId?: string) {
         } else reconnect();
       });
       socket.on('disconnect', reconnect);
+      socket.on('commentary:update', line => {
+        if (line.matchId === matchId) commentary.current?.(line);
+      });
+      socket.on('innings:summary', event => {
+        if (event.matchId !== matchId || event.status !== 'completed' || ready.has(event.innings)) return;
+        ready.add(event.innings);
+        dispatch(aiApi.util.invalidateTags([{ type: 'Summary', id: matchId + ':' + event.innings }]));
+      });
       socket.on('chat:message', message => {
         if (message.matchId === matchId) chat.current?.receive(message);
       });
@@ -85,6 +99,7 @@ export function useLiveMatch(id: string, historySeq: number, matchId?: string) {
         delay = 1000;
         setStatus('Connected');
         chat.current?.sync();
+        dispatch(aiApi.util.invalidateTags([{ type: 'MatchAI', id: matchId }]));
         refresh();
       });
       socket.connect();
@@ -110,5 +125,5 @@ export function useLiveMatch(id: string, historySeq: number, matchId?: string) {
     };
   }, [id, matchId, dispatch]);
 
-  return { connection: matchId ? status : null, chat };
+  return { connection: matchId ? status : null, chat, commentary };
 }
