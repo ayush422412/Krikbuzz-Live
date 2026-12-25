@@ -11,7 +11,7 @@ import { registerUser } from '../src/services/authService.ts';
 import { connectTestDatabase } from './database.ts';
 import { moderationFixture } from './fixtures/moderation.ts';
 import { createRedisClient } from '../src/config/redis.ts';
-import { reserveChat } from '../src/services/chatRateLimit.ts';
+import { reserveChat } from '../src/services/rateLimit.ts';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const db = 'chat_test_' + randomUUID();

@@ -3,6 +3,15 @@ import Delivery, { type DeliveryData } from '../models/Delivery.ts';
 import Innings from '../models/Innings.ts';
 import Match from '../models/Match.ts';
 
+export async function leadingBatters(matchId: Types.ObjectId, inningsId: Types.ObjectId, through: number) {
+  const rows = await Delivery.aggregate<{ _id: string; runs: number }>([
+    { $match: { matchId, inningsId, seq: { $lte: through } } },
+    { $group: { _id: '$batsman', runs: { $sum: '$runs' } } },
+    { $sort: { runs: -1, _id: 1 } },
+  ]);
+  return rows.filter(row => row.runs === rows[0].runs && row.runs > 0);
+}
+
 export function transaction<T>(work: (session: ClientSession) => Promise<T>) {
   return Delivery.db.transaction(work, {
     readConcern: { level: 'snapshot' },

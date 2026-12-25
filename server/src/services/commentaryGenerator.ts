@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { structuredAI } from './structuredAI.ts';
 import type { deliveryFacts } from '../repositories/commentaryRepository.ts';
 
 type Facts = NonNullable<Awaited<ReturnType<typeof deliveryFacts>>>;
@@ -28,39 +29,23 @@ function phrases({ ball }: Facts) {
 }
 
 export async function generateCommentary(facts: Facts) {
-  const key = process.env.OPENAI_API_KEY?.trim();
-  if (!key) throw new Error('Commentary unavailable');
   const { ball, innings, battingTeam, bowlingTeam } = facts;
   const leads = ['{bowler} to {batter}', 'Over ' + ball.over + ', ball ' + ball.ballInOver, '{bowler} bowls'];
   const outcomes = phrases(facts);
-  const response = await fetch('https://api.openai.com/v1/chat/completions', {
-    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8000),
-    headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model: process.env.OPENAI_COMMENTARY_MODEL || 'gpt-4.1-mini',
-      store: false, max_completion_tokens: 150,
-      messages: [
-        { role: 'system', content: 'Compose a concise live cricket call. Combine a lead and outcome. Prefer specific extras and avoid repeating names. Keep placeholders intact.' },
-        { role: 'user', content: JSON.stringify({
-          innings, battingTeam, bowlingTeam, over: ball.over, ballInOver: ball.ballInOver,
-          batRuns: ball.runs, extras: ball.extras, totalRuns: ball.totalRuns,
-          wicket: ball.wicket, dismissal: ball.dismissalType, legal: ball.isLegalDelivery,
-        }) },
-      ],
-      response_format: { type: 'json_schema', json_schema: {
-        name: 'ball_call', strict: true, schema: {
-          type: 'object', additionalProperties: false, required: ['lead', 'outcome'],
-          properties: { lead: { type: 'string', enum: leads }, outcome: { type: 'string', enum: outcomes } },
-        },
-      } },
-    }),
+  const answer = await structuredAI({
+    name: 'ball_call', model: process.env.OPENAI_COMMENTARY_MODEL,
+    instructions: 'Compose a concise live cricket call. Combine a lead and outcome. Prefer specific extras and avoid repeating names. Keep placeholders intact.',
+    input: {
+      innings, battingTeam, bowlingTeam, over: ball.over, ballInOver: ball.ballInOver,
+      batRuns: ball.runs, extras: ball.extras, totalRuns: ball.totalRuns,
+      wicket: ball.wicket, dismissal: ball.dismissalType, legal: ball.isLegalDelivery,
+    },
+    schema: {
+      type: 'object', additionalProperties: false, required: ['lead', 'outcome'],
+      properties: { lead: { type: 'string', enum: leads }, outcome: { type: 'string', enum: outcomes } },
+    },
   });
-  if (!response.ok) throw new Error('Commentary request failed');
-  const answer = z.object({ choices: z.tuple([z.object({
-    finish_reason: z.literal('stop'), message: z.object({ content: z.string(), refusal: z.null().optional() }),
-  })]) }).parse(await response.json());
-  const line = z.strictObject({ lead: z.enum(leads), outcome: z.enum(outcomes) })
-    .parse(JSON.parse(answer.choices[0].message.content));
+  const line = z.strictObject({ lead: z.enum(leads), outcome: z.enum(outcomes) }).parse(answer);
   const names: Record<string, string> = { batter: ball.batsman, bowler: ball.bowler, out: ball.dismissedPlayer ?? '' };
   const text = (line.lead + ' — ' + line.outcome + '.').replace(/\{(batter|bowler|out)\}/g, (_, role) => names[role]);
   return z.string().min(1).max(320).regex(/^[^\p{Cc}]+$/u).parse(text);

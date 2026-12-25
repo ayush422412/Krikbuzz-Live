@@ -2,6 +2,13 @@
 
 ## Phase 9 – AI match features
 
+**Prompt 2 – Ask the Match implemented**
+
+- Authenticated users can POST a question of up to 400 characters to `/api/matches/:id/ask`. The response contains only `answer`. The shared rate limiter allows 10 requests per user per minute across matches.
+- The controller and match routes use `askMatch.ts` and `matchContext.ts`. The scoreboard service reads a MongoDB snapshot for scores, players, recent balls and chase figures. The delivery repository aggregates leading batters only for relevant questions.
+- Commentary and Ask share `structuredAI.ts`. OpenAI selects one verified fact by key. The server supplies all wording and numbers. Missing or invalid claims get a refusal. Provider outages return 503. Set OPENAI_API_KEY on the server and optionally OPENAI_ASK_MODEL.
+- Backend typecheck, build and all 85 tests passed, including ask and chat tests. AI responses were controlled in tests. Live provider accuracy remains unverified. Questions requiring several facts or unavailable statistics may be declined.
+
 **Prompt 1 – Asynchronous ball commentary implemented**
 
 - Each new delivery and its pending `Commentary` record commit together. The record references the delivery and has a unique index on matchId and deliverySeq. A rolled-back delivery creates no work. Older deliveries are not backfilled.

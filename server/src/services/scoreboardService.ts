@@ -11,9 +11,15 @@ export async function getScoreboard(id: string) {
 
   const snapshot = await scoreboardSnapshot(version._id);
   if (!snapshot) return null;
+  const board = scoreboardFromSnapshot(snapshot);
+  await cacheScoreboard(scoreboardKey(snapshot), board);
+  return board;
+}
+
+export function scoreboardFromSnapshot(snapshot: NonNullable<Awaited<ReturnType<typeof scoreboardSnapshot>>>) {
   const { innings, recentDeliveries, lastDeliverySeq, ...match } = snapshot;
   const state = innings?.scoringState;
-  const board = {
+  return {
     match,
     innings: innings ? {
       _id: innings._id, inningsNumber: innings.inningsNumber, status: innings.status,
@@ -25,8 +31,6 @@ export async function getScoreboard(id: string) {
       striker: state?.striker ?? null, nonStriker: state?.nonStriker ?? null,
       bowler: recentDeliveries[0]?.bowler ?? null,
     } : null,
-    recentDeliveries: recentDeliveries.reverse(),
+    recentDeliveries: recentDeliveries.slice().reverse(),
   };
-  await cacheScoreboard(scoreboardKey(snapshot), board);
-  return board;
 }

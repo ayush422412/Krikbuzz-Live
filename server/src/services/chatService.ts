@@ -4,7 +4,7 @@ import { resolveMatchId } from '../repositories/matchRepository.ts';
 import { chatInput, chatQuery } from '../validators/chatValidator.ts';
 import { matchIdentifier } from '../validators/matchValidator.ts';
 import { moderateChat } from './chatModeration.ts';
-import { reserveChat } from './chatRateLimit.ts';
+import { reserveChat } from './rateLimit.ts';
 
 function publicMessage(row: { _id: Types.ObjectId; matchId: Types.ObjectId; text: string; createdAt: Date }, name: string) {
   return {

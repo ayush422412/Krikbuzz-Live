@@ -2,9 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { redisClient } from '../config/redis.ts';
 import { logger } from '../utils/logger.ts';
 
-const windowMs = 10000;
-const limit = 5;
-
 type Admission =
   | { status: 'reserved'; release: () => Promise<void> }
   | { status: 'limited'; retryAfter: number }
@@ -29,7 +26,7 @@ const reserve = `
 // Only for a standalone server explicitly running without Redis.
 const local = new Map<string, Map<string, number>>();
 
-function reserveLocal(key: string, id: string): Admission {
+function reserveLocal(key: string, id: string, limit: number, windowMs: number): Admission {
   const now = Date.now();
   const slots = local.get(key) ?? new Map<string, number>();
   for (const [slot, until] of slots) if (until <= now) slots.delete(slot);
@@ -46,10 +43,17 @@ function reserveLocal(key: string, id: string): Admission {
   return { status: 'reserved', release: async () => { clearTimeout(timer); remove(); } };
 }
 
-export async function reserveChat(userId: string, client = redisClient): Promise<Admission> {
-  const key = 'krikbuzz:chat:limit:' + userId;
+export function reserveChat(userId: string, client = redisClient) {
+  return reserveWindow('krikbuzz:chat:limit:' + userId, 5, 10000, client);
+}
+
+export function reserveQuestion(userId: string) {
+  return reserveWindow('krikbuzz:ask:limit:' + userId, 10, 60000);
+}
+
+async function reserveWindow(key: string, limit: number, windowMs: number, client = redisClient): Promise<Admission> {
   const id = randomUUID();
-  if (!process.env.REDIS_URL) return reserveLocal(key, id);
+  if (!process.env.REDIS_URL) return reserveLocal(key, id, limit, windowMs);
   try {
     if (!client?.isReady) throw new Error('Redis unavailable');
     const redis = client.withCommandOptions({ timeout: 500, rejectInFlight: true });
@@ -62,12 +66,12 @@ export async function reserveChat(userId: string, client = redisClient): Promise
         try {
           await redis.zRem(key, id);
         } catch {
-          logger.warn('Chat rate reservation will expire automatically');
+          logger.warn('Rate reservation will expire automatically');
         }
       },
     };
   } catch {
-    logger.warn('Distributed chat limit unavailable');
+    logger.warn('Distributed rate limit unavailable');
     return { status: 'unavailable' };
   }
 }
