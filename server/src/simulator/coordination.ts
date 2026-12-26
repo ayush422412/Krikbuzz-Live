@@ -112,10 +112,17 @@ export async function finishTick(job: Lease, session: ClientSession, completed: 
     const result = await jobs().deleteOne(fence(job), { session });
     if (result.deletedCount === 1) return;
   } else {
+    const interval = { $ifNull: ['$intervalMs', deliveryIntervalMs] };
     const result = await jobs().updateOne(fence(job), [{
       $set: {
         state: 'running',
-        dueAt: { $add: ['$$NOW', { $ifNull: ['$intervalMs', deliveryIntervalMs] }] },
+        // Keep the normal cadence anchored to the previous scheduled tick.
+        // After a long outage, start a fresh interval without a catch-up burst.
+        dueAt: { $cond: [
+          { $gt: ['$dueAt', { $subtract: ['$$NOW', interval] }] },
+          { $max: [{ $add: ['$dueAt', interval] }, { $add: ['$$NOW', 500] }] },
+          { $add: ['$$NOW', interval] },
+        ] },
         leaseUntil: { $add: ['$$NOW', { $max: [leaseMs, { $ifNull: ['$intervalMs', 0] }] }] },
         generation: { $add: ['$generation', 1] },
         freeHit,

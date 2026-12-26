@@ -1,5 +1,44 @@
 # Krikbuzz Live
 
+## Phase 11 – Application testing and hardening
+
+Status: completed for local verification. Deployment checks remain for the target environment.
+
+The local audit covers the API, scoring, shared Demo, sockets, predictions, chat, AI, offline access and browser journeys. The existing routes and delivery contracts remain in place.
+
+### Verification
+
+- Final backend suite passed 99 tests and the frontend suite passed 12 tests. Both had zero failures and zero skips. Backend duration was about 55.9 seconds.
+- Both TypeScript checks and production builds passed.
+- Chrome checks cover the fan and admin journeys, live chat, score updates without a request per ball, AI and voice controls at mobile and desktop widths, and the production PWA shell and offline scorecard.
+- The compiled backend was started with production settings against an isolated local database. Health and admin authentication were checked. Docker Compose configuration and the local MongoDB and Redis health checks passed.
+- The API journey uses a mocked moderation provider. The AI and push suites use controlled providers. Real provider quotas, actual push delivery, microphone input and audible playback still need verification in the deployed environment.
+
+### Security and reliability changes
+
+- Removed VAPID values from the tracked environment example. Any key previously committed should be rotated because old Git history may retain it.
+- Added shared login and authentication request limits. Successful logins release the account failure slot. Configure trusted proxy addresses explicitly when deploying behind a reverse proxy.
+- Startup validates JWT configuration and production CORS origins. Configured Redis is ready before the server accepts requests.
+- Test runs reject production mode and remote database or Redis URLs without explicit disposable-service opt-in. Test databases use unique names and are removed after the run.
+- Fixed live commentary display and kept scorecard updates on the socket path between reconnects and innings boundaries. Stale scoreboard responses cannot replace a newer score.
+- Anchored simulator scheduling to the previous due time during normal operation. After an outage, the next interval starts fresh. A regression test covers both cases.
+
+### Performance and load
+
+- Route loading reduced the initial JavaScript bundle from approximately 531 KB to 374 KB before compression.
+- Local fan-out used 50 native WebSocket clients across two Redis-backed hubs and seven live deliveries. All 350 deliveries arrived with no errors. The final run recorded 26 ms p50, 48 ms p95 and 48 ms maximum from write start to receipt.
+- A bounded local scoreboard read test sent 60 requests at concurrency 20 in 160 ms. It recorded 375 requests per second, zero errors, 33 ms p50, 73 ms p95 and 84 ms maximum.
+- A separate test starts two backend processes and checks simulation, restart and replay. The fan-out timing test uses two hubs in one process on the same machine.
+- An earlier run with all test files concurrent exceeded the simulator timing assertion. The suite now runs two files concurrently, and the simulator keeps its normal cadence anchored to the scheduled time. The final run passed the unchanged timing assertion.
+
+### Deployment limits
+
+- No production deployment or public link was tested. No 100,000-client capacity test was run. At that scale, socket connection memory, network egress, Redis fan-out and database write contention need measurement on the intended infrastructure.
+- Compose configures local MongoDB and Redis, and their startup was verified. There is no application Docker image configured in this repository.
+- Demo pauses after the configured idle period by default. Set `DEMO_ALWAYS_RUNNING=true` if the deployment must keep generating balls without viewers.
+- Production requires a replica set for MongoDB transactions, persistent storage, Redis, HTTPS for PWA and push, correct CORS and proxy settings, and private admin and JWT credentials.
+- Rate limiting by client address depends on the configured proxy allowlist. A shared untrusted proxy will share one address limit until configured.
+
 ## Phase 10 – Installable app and offline access
 
 **Prompts 4 and 5 – Wicket controls, voice and integration checks completed together**

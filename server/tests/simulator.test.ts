@@ -210,3 +210,26 @@ test('lost viewer lease stops claims and an expired idle deadline fences an in-f
   await reportViewers(_id, 'node2', 1, 300000);
   assert.deepEqual((await jobs().findOne({ _id }))?.viewers.map((v: { node: string }) => v.node), ['node2']);
 });
+
+test('tick scheduling keeps cadence after a short delay and resets after an outage', async () => {
+  const match = await Match.create({
+    title: 'Cadence test', teamA: { code: 'AA', name: 'Alpha' }, teamB: { code: 'BB', name: 'Beta' },
+    format: 'T20', venue: 'Test', startTime: new Date(),
+  });
+  await scheduleMatch(match._id, { always: true, idleMs: 60000, intervalMs: 2800 });
+  const due = new Date(Date.now() - 100);
+  await jobs().updateOne({ _id: match._id }, { $set: { dueAt: due } });
+  const lease = await claimDueMatch(match._id, 'cadence');
+  assert(lease);
+  await runTick(lease);
+  const next = await jobs().findOne({ _id: match._id });
+  assert.equal(next?.dueAt.getTime(), due.getTime() + 2800);
+  await jobs().updateOne({ _id: match._id }, { $set: { dueAt: new Date(0) } });
+  const resumed = await claimDueMatch(match._id, 'cadence');
+  assert(resumed);
+  const before = Date.now();
+  await runTick(resumed);
+  const after = await jobs().findOne({ _id: match._id });
+  assert(after && after.dueAt.getTime() >= before + 2800);
+  await releaseOwnership('cadence');
+});

@@ -19,6 +19,11 @@ function signingSecret() {
   return secret;
 }
 
+export function validateJwtConfig() {
+  signingSecret();
+  duration.parse(process.env.JWT_EXPIRES_IN ?? '1h');
+}
+
 export function signToken(userId: string, role: string) {
   const expiresIn = duration.parse(process.env.JWT_EXPIRES_IN ?? '1h');
   return jwt.sign({ role }, signingSecret(), { subject: userId, algorithm: 'HS256', expiresIn });

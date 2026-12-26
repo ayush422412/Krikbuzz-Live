@@ -7,7 +7,7 @@ import sharp from 'sharp';
 import { bootstrapAdmin } from '../src/services/bootstrapAdmin.ts';
 import { claimDueMatch, scheduleMatch } from '../src/simulator/coordination.ts';
 import { runTick } from '../src/simulator/tick.ts';
-import { connectRedis } from '../src/config/redis.ts';
+import { connectRedis, redisClient } from '../src/config/redis.ts';
 import { once } from 'node:events';
 import { after, before, test } from 'node:test';
 import mongoose from 'mongoose';
@@ -19,6 +19,7 @@ import Match from '../src/models/Match.ts';
 import Prediction from '../src/models/Prediction.ts';
 import User from '../src/models/User.ts';
 import { ensureDemoMatch } from '../src/services/matchService.ts';
+import { reserveAuthRequest, reserveLogin } from '../src/services/rateLimit.ts';
 
 const dbName = 'match_test_' + randomUUID();
 const fixture = {
@@ -49,6 +50,7 @@ before(async () => {
   process.env.JWT_SECRET = randomUUID();
   process.env.JWT_EXPIRES_IN = '1h';
   await connectTestDatabase(dbName);
+  if (process.env.REDIS_URL) await connectRedis();
   await Promise.all([Match.init(), Innings.init(), User.init()]);
   server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -67,6 +69,7 @@ before(async () => {
 });
 
 after(async () => {
+  if (redisClient?.isOpen) redisClient.destroy();
   server?.close();
   if (mongoose.connection.name === dbName) await mongoose.connection.dropDatabase();
   await mongoose.disconnect();
@@ -80,6 +83,42 @@ test('existing root, health and authentication routes', async () => {
   await request('/api/auth/admin-test', 200, admin);
 });
 
+test('login rejects attempts after the shared limit and returns Retry-After', async () => {
+  const email = randomUUID() + '@example.org';
+  const releases: Array<() => Promise<void>> = [];
+  try {
+    for (let i = 0; i < 10; i++) {
+      const slot = await reserveLogin(email);
+      assert.equal(slot.status, 'reserved');
+      if (slot.status === 'reserved') releases.push(slot.release);
+    }
+    const response = await fetch(url + '/api/auth/login', { method: 'POST',
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: 'password' }) });
+    assert.equal(response.status, 429);
+    assert(Number(response.headers.get('Retry-After')) > 0);
+  } finally {
+    await Promise.all(releases.map(release => release()));
+  }
+});
+
+test('signup and login share a limit for the same peer address', async () => {
+  const releases: Array<() => Promise<void>> = [];
+  try {
+    for (let i = 0; i < 120; i++) {
+      const slot = await reserveAuthRequest('127.0.0.1');
+      if (slot.status === 'limited') break;
+      assert.equal(slot.status, 'reserved');
+      if (slot.status === 'reserved') releases.push(slot.release);
+    }
+    await request('/api/auth/signup', 429, undefined, {
+      name: 'Limited', email: randomUUID() + '@example.org', password: randomUUID(),
+    });
+    await request('/api/auth/login', 429, undefined, { email: 'fan@example.org', password: 'password' });
+  } finally {
+    await Promise.all(releases.map(release => release()));
+  }
+});
+
 test('development bootstrap is idempotent and production requires explicit credentials', async () => {
   const dev = { NODE_ENV: 'development' };
   const email = 'admin@krikbuzz.local';
@@ -91,10 +130,10 @@ test('development bootstrap is idempotent and production requires explicit crede
   const login = await request('/api/auth/login', 200, undefined, { email, password: 'Admin@12345' });
   assert.equal(login.user.role, 'admin');
   assert(!('password' in login.user));
-  await request('/api/auth/login', 401, undefined, { email, password: randomUUID() });
   await assert.rejects(bootstrapAdmin({ ...dev, ADMIN_EMAIL: 'fan@example.org' }));
-  const override = { NODE_ENV: 'production', ADMIN_EMAIL: 'other@example.org', ADMIN_PASSWORD: randomUUID() };
+  const override = { NODE_ENV: 'production', ADMIN_EMAIL: randomUUID() + '@example.org', ADMIN_PASSWORD: randomUUID() };
   await bootstrapAdmin(override);
+  await request('/api/auth/login', 401, undefined, { email: override.ADMIN_EMAIL, password: randomUUID() });
   await request('/api/auth/login', 200, undefined, { email: override.ADMIN_EMAIL, password: override.ADMIN_PASSWORD });
 });
 

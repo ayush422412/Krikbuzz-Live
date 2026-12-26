@@ -65,7 +65,7 @@ async function verify() {
   store.dispatch(setUser(fan));
   const click = async (label: string) => {
     for (let i = 0; i < 80; i++) {
-      const button = Array.from(document.querySelectorAll('button')).find(el => el.innerText === label && !el.disabled);
+      const button = Array.from(document.querySelectorAll('button')).find(el => el.innerText.includes(label) && !el.disabled);
       if (button) {
         button.click();
         await new Promise(resolve => setTimeout(resolve, 60));

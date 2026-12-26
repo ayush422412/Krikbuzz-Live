@@ -61,6 +61,8 @@ export interface Delivery {
   wicket: boolean;
   dismissedPlayer?: string;
   dismissalType?: string;
+  newBatter?: string;
+  crossedOnRunOut?: boolean;
   extras: Extras;
 }
 
@@ -139,6 +141,10 @@ export const matchApi = baseApi.enhanceEndpoints({ addTagTypes: ['Matches', 'Sco
     }),
     scoreboard: build.query<Scoreboard, string>({
       query: id => 'matches/' + encodeURIComponent(id) + '/scoreboard',
+      merge(current, incoming) {
+        const last = (board: Scoreboard) => board.recentDeliveries.at(-1)?.seq ?? 0;
+        if (current.match._id !== incoming.match._id || last(incoming) >= last(current)) return incoming;
+      },
       async onQueryStarted(id, { queryFulfilled }) {
         try {
           const { data } = await queryFulfilled;

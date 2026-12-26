@@ -12,7 +12,7 @@ function describeExtras(extras: Extras) {
   }).filter(([, runs]) => runs > 0).map(([label, runs]) => label + ' ' + runs).join(' · ');
 }
 
-function DeliveryRow({ ball, latest }: { ball: Delivery; latest: boolean }) {
+function DeliveryRow({ ball, latest, commentary }: { ball: Delivery; latest: boolean; commentary?: Commentary }) {
   const extras = describeExtras(ball.extras);
   const boundary = ball.runs === 4 || ball.runs === 6;
   const colour = ball.wicket
@@ -46,6 +46,7 @@ function DeliveryRow({ ball, latest }: { ball: Delivery; latest: boolean }) {
             {ball.dismissedPlayer} · {ball.dismissalType?.replaceAll('_', ' ')}
           </p>
         )}
+        {commentary && <p className="mt-1 text-xs font-semibold text-emerald-200">{commentary.text}</p>}
       </div>
     </li>
   );
@@ -55,6 +56,7 @@ export default function BallFeed({ balls, failed, id, ref, audioEnabled = false 
   balls?: Delivery[]; failed: boolean; id?: string; ref: Ref<(line: Commentary) => void>; audioEnabled?: boolean;
 }) {
   const history = aiApi.useCommentaryQuery(id ?? '', { skip: !id, refetchOnMountOrArgChange: true });
+  const [live, setLive] = useState<Record<number, Commentary>>({});
   const speech = typeof window !== 'undefined' ? window.speechSynthesis : undefined;
   const received = useRef(new Set<number>());
   const pendingSpeech = useRef<{ seq: number; text: string } | null>(null);
@@ -63,6 +65,7 @@ export default function BallFeed({ balls, failed, id, ref, audioEnabled = false 
   useImperativeHandle(ref, () => line => {
     if (!id || line.matchId !== id || received.current.has(line.deliverySeq)) return;
     received.current.add(line.deliverySeq);
+    setLive(current => ({ ...current, [line.deliverySeq]: line }));
     if (!audioEnabled || !speech || typeof SpeechSynthesisUtterance === 'undefined'
       || line.deliverySeq <= newestSpeechSeq.current) return;
     newestSpeechSeq.current = line.deliverySeq;
@@ -93,6 +96,11 @@ export default function BallFeed({ balls, failed, id, ref, audioEnabled = false 
       speech?.cancel();
     }
   }, [audioEnabled, speech]);
+  useEffect(() => {
+    setLive({});
+    received.current.clear();
+    newestSpeechSeq.current = 0;
+  }, [id]);
   useEffect(() => () => speech?.cancel(), [speech]);
   const [limit, setLimit] = useState(pageSize);
   return (
@@ -105,7 +113,8 @@ export default function BallFeed({ balls, failed, id, ref, audioEnabled = false 
       {balls && (
         <ol className="glass-scroll max-h-[27rem] divide-y divide-white/10 overflow-y-auto overscroll-contain pr-1.5">
           {balls.slice(-limit).reverse().map((ball, index) => (
-            <DeliveryRow key={ball.seq} ball={ball} latest={index === 0} />
+            <DeliveryRow key={ball.seq} ball={ball} latest={index === 0}
+              commentary={history.currentData?.[ball.seq] ?? live[ball.seq]} />
           ))}
         </ol>
       )}

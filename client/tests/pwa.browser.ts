@@ -105,7 +105,7 @@ async function exercise() {
   frame.remove();
   await fetch('/change-worker', { method: 'POST' });
   await (await navigator.serviceWorker.ready).update();
-  await wait(() => document.body.innerText.includes('Update available'), 'waiting update');
+  await wait(() => document.body.innerText.includes('Update · Reload'), 'waiting update');
 }
 
 let finish!: (message: string) => void;
@@ -124,7 +124,7 @@ const server = createServer(async (req, res) => {
     const bytes = await readFile('dist' + file);
     res.setHeader('Content-Type', types[extname(file)] || 'application/octet-stream');
     if (path === '/login') return res.end(bytes.toString().replace('</body>',
-      '<script>(' + exercise.toString() + ')().then(()=>fetch("/result/pass"),e=>fetch("/result/"+encodeURIComponent(e.message)))</script></body>'));
+    '<script>(' + exercise.toString() + ')().then(()=>fetch("/result/pass"),e=>fetch("/result/"+encodeURIComponent(e.stack||e.message)))</script></body>'));
     if (path === '/sw.js' && changed) return res.end(bytes.toString().replace(/"version":"\w+"/, '"version":"next"'));
     res.end(bytes);
   } catch { res.writeHead(404).end(); }

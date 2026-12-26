@@ -19,11 +19,20 @@ import { startBallDistribution } from './src/services/ballDistribution.ts';
 import { setTimeout as delay } from 'node:timers/promises';
 import { once } from 'node:events';
 import mongoose from 'mongoose';
+import { validateJwtConfig } from './src/utils/jwt.ts';
+import { origins } from './src/config/origins.ts';
 
 const port = process.env.PORT || 5000;
 export const server = createServer(app);
 
 try {
+  validateJwtConfig();
+  if (process.env.NODE_ENV === 'production' && (!origins.length || origins.some(origin => {
+    try {
+      const url = new URL(origin);
+      return !['http:', 'https:'].includes(url.protocol) || url.origin !== origin;
+    } catch { return true; }
+  }))) throw new Error('Configure valid CORS_ORIGINS for production.');
   if (!process.env.MONGODB_URI) throw new Error('MONGODB_URI is required');
   while (true) {
     try {
@@ -41,7 +50,7 @@ try {
   const distribution = process.env.REDIS_URL
     ? await startBallDistribution(io, 'krikbuzz:socket:v1:' + mongoose.connection.name)
     : undefined;
-  if (distribution) void connectRedis().catch(() => logger.warn('Redis cache unavailable'));
+  if (distribution) await connectRedis();
   else logger.warn('Real-time service degraded, socket broadcasts are local only');
   app.locals.realtimeAvailable = distribution?.available;
   server.listen(port);

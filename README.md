@@ -1,34 +1,80 @@
 # Krikbuzz Live
 
-Krikbuzz Live is a cricket match centre in development. Phase 1 includes a React landing page, a theme switch and an Express server with a health check. Live scores, fixtures and scorecards are planned.
+Krikbuzz Live is a mobile friendly cricket match centre. Fans can follow deliveries, make over predictions, chat and ask questions about the score. The shared Demo match lets anyone with an account experience a live game without waiting for a real fixture.
 
-## Local setup
+## Tech stack
 
-Both the React frontend and the Express backend use strict TypeScript. Vite serves the client and Node.js 24 runs the server's TypeScript directly in watch mode during development.
+- React, TypeScript, Vite, Redux Toolkit and Tailwind CSS
+- Express, MongoDB and Mongoose
+- WebSocket and Socket.IO for live updates, Redis for coordination and broadcasting, and BullMQ for background work
+- OpenAI for chat moderation and Ask Match, and Gemini for commentary and innings summaries when configured
+- Service workers, IndexedDB and Web Push for offline scorecards and wicket alerts
 
-Use Node.js 24 and Docker Compose. On a fresh checkout, copy each folder's `.env.example` to `.env` in both `server` and `client`. Keep credentials out of the client.
+## Run locally
 
-From the project root, install dependencies and start MongoDB and Redis.
+Install Node.js 24 and Docker with Compose. From the project folder, install dependencies and copy the example environment files.
 
-```sh
+```powershell
 npm --prefix server ci
 npm --prefix client ci
+Copy-Item server/.env.example server/.env
+Copy-Item client/.env.example client/.env
 docker compose up -d --wait
+```
+
+Set a private `JWT_SECRET` of at least 32 random bytes in `server/.env`. Add your provider keys there if you want the external AI features. Never put secrets in `client/.env`. For push alerts, configure a matching VAPID key pair and subject on the server.
+
+```powershell
 npm run server
 ```
 
-Run `npm run client` in another terminal and open the URL printed by Vite. Check `GET /api/health` on the backend (default [localhost:5000](http://localhost:5000/api/health)). It returns `{"status":"ok"}` when Express is running.
+In another terminal, run `npm run client` and open the Vite URL. The health endpoint is `http://localhost:5000/api/health`.
 
-## Type checking and builds
+The example uses MongoDB on 27017 and Redis on 6379. If those ports are in use, set the Compose host ports and update `MONGODB_URI` and `REDIS_URL` accordingly. MongoDB needs the replica set provided by Compose for delivery transactions.
 
-Run `npm run typecheck` from the root to check both apps. Run `npm run build` to produce `client/dist` and `server/dist`. Set `NODE_ENV=production` in the server environment and run `npm start` to launch the compiled backend. Serve the client build separately.
+For deployment, set `CORS_ORIGINS` to the exact frontend origins. If the backend sits behind a reverse proxy, set `TRUST_PROXY` to the IPs or CIDR ranges of the proxies you control. Authentication rate limits use the client address resolved through that allowlist.
 
-## Local ports
+## Using the app
 
-Compose uses MongoDB on 27017 and Redis on 6379. To avoid conflicts, set `MONGO_HOST_PORT` and `REDIS_HOST_PORT` in a root `.env` and match those ports in `server/.env` using `MONGODB_URI` and `REDIS_URL`.
+Sign up as a fan, open Demo and follow the live score. Predictions lock when an over starts. Chat and Ask Match use the current match context. Wicket alerts require browser permission and push configuration. Offline scorecards are read only and show the last saved data.
 
-Delivery writes require MongoDB transactions. Compose initializes a single-node replica set for development. Keep `?directConnection=true` on the local MongoDB URL, especially when using a custom host port. For an existing checkout, update the URL and run `docker compose up -d --wait mongo` before restarting the backend.
+For local development, the default admin is `admin@krikbuzz.local` with password `Admin@12345` if no admin credentials are configured. Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` to use your own account. Production requires explicit credentials.
 
-Keep the backend `PORT` in sync with `VITE_API_BASE_URL` in `client/.env`. Set `CORS_ORIGINS` in `server/.env` to the allowed frontend origins, separated by commas. Vite defaults to http://localhost:5173.
+Demo is one shared match. By default the simulator pauses after a minute without viewers and resumes when viewers return. Set `DEMO_ALWAYS_RUNNING=true` to keep it running continuously. Delivery generation and AI work run on the server.
 
-Run `docker compose stop` to stop the databases and keep their volumes.
+## Checks
+
+```powershell
+npm --prefix server test
+npm --prefix client test
+npm run typecheck
+npm run build
+```
+
+Run tests against disposable local MongoDB and Redis only. The server test runner rejects production mode and remote connections unless explicitly opted into a disposable remote service. Browser checks require Chrome and `CHROME_PATH`. From the client folder, run `node tests/ai.browser.ts` and `node tests/pwa.browser.ts` after building. The full browser journey also needs the local databases and server environment. Run `node --env-file-if-exists=../server/.env tests/journey.browser.ts`.
+
+After building, you can also check the compiled server with `node --env-file-if-exists=.env tests/production.smoke.ts` from the server folder. It uses a temporary local database.
+
+## API examples
+
+```http
+GET /api/health
+GET /api/matches
+GET /api/matches/demo/balls?since=0
+POST /api/auth/login
+Content-Type: application/json
+
+{"email":"fan@example.com","password":"your-password"}
+```
+
+Use the returned bearer token for protected actions. The native WebSocket endpoint is `/ws?matchId=demo&since=0`. The web client uses Socket.IO at `/ws-io`. Both support delivery recovery using sequence numbers.
+
+## Contributing
+
+Report bugs with steps to reproduce them and the relevant error message. For a pull request, describe the change and run the checks above.
+
+## License
+
+No license has been specified yet. Ask the project owner before reusing or distributing the code.
+
+See [PROJECT_PROGRESS.md](PROJECT_PROGRESS.md) for implementation and verification notes.

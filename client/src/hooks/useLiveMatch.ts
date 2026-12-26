@@ -1,17 +1,19 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { ChatFeed } from '../components/MatchChat';
-import { useDispatch } from 'react-redux';
+import { useDispatch, useStore } from 'react-redux';
 import { io, type Socket } from 'socket.io-client';
-import type { AppDispatch } from '../app/store';
+import type { AppDispatch, RootState } from '../app/store';
 import { logout } from '../features/auth/authSlice';
 import { session } from '../features/auth/session';
 import { matchApi, type Delivery } from '../services/matchApi';
 import { aiApi } from '../services/aiApi';
 import type { Commentary, SummaryReady } from '../services/matchAI';
+import { applyLiveScore, type LiveScore } from '../services/liveScore';
+import { saveCard } from '../services/scorecards';
 
 interface Cursor { matchId: string; seq: number }
 interface Ball extends Cursor {
-  innings: { status: string };
+  innings: LiveScore;
   type: 'ball';
   inningsId: string;
   delivery: Omit<Delivery, 'matchId' | 'inningsId' | 'seq'>;
@@ -28,6 +30,7 @@ export function useLiveMatch(id: string, historySeq: number, matchId?: string) {
   const chat = useRef<ChatFeed>(null);
   const commentary = useRef<((line: Commentary) => void) | null>(null);
   const dispatch = useDispatch<AppDispatch>();
+  const store = useStore<RootState>();
   const snapshotSeq = useEffectEvent(() => historySeq);
   const [status, setStatus] = useState('Connecting…');
 
@@ -40,6 +43,15 @@ export function useLiveMatch(id: string, historySeq: number, matchId?: string) {
     let retry: number | undefined;
     let delay = 1000;
     let dirty = false;
+    let saveTimer: number | undefined;
+    function saveScorecard() {
+      window.clearTimeout(saveTimer);
+      saveTimer = window.setTimeout(() => {
+        const select = matchApi.endpoints.scoreboard.select(id);
+        const board = select(store.getState() as unknown as Parameters<typeof select>[0]).data;
+        if (board && (id === board.match.publicId || id === board.match._id)) void saveCard(board).catch(() => {});
+      }, 1000);
+    }
     function refresh() {
       dirty = document.hidden;
       if (!dirty) dispatch(matchApi.util.invalidateTags([{ type: 'Scoreboard', id }]));
@@ -102,7 +114,14 @@ export function useLiveMatch(id: string, historySeq: number, matchId?: string) {
         if (event.innings?.status === 'COMPLETED') {
           dispatch(matchApi.util.invalidateTags([{ type: 'Matches', id: event.matchId }]));
         }
-        if (synced) refresh();
+        if (synced) {
+          let applied = false;
+          dispatch(matchApi.util.updateQueryData('scoreboard', id, board => {
+            applied = applyLiveScore(board, event.innings, { ...delivery, matchId: event.matchId, inningsId, seq });
+          }));
+          if (applied) saveScorecard();
+          if (!applied || event.innings.status === 'COMPLETED') refresh();
+        }
       });
       socket.on('replay:complete', cursor => {
         if (cursor.matchId !== matchId || cursor.seq > latest()) return reconnect();
@@ -131,12 +150,13 @@ export function useLiveMatch(id: string, historySeq: number, matchId?: string) {
     window.addEventListener('pagehide', suspend);
     window.addEventListener('pageshow', restore);
     return () => {
+      window.clearTimeout(saveTimer);
       document.removeEventListener('visibilitychange', visible);
       window.removeEventListener('pagehide', suspend);
       window.removeEventListener('pageshow', restore);
       suspend();
     };
-  }, [id, matchId, dispatch]);
+  }, [id, matchId, dispatch, store]);
 
   return { connection: matchId ? status : null, chat, commentary };
 }

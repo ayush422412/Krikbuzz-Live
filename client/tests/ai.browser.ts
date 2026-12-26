@@ -17,7 +17,7 @@ const vite = await createServer({
   server: { host: '127.0.0.1', port: 0, hmr: false, watch: null, open: false },
   define: { 'import.meta.env.VITE_API_BASE_URL': JSON.stringify('/api') },
 });
-const io = new Server(vite.httpServer!, { path: '/ws' });
+const io = new Server(vite.httpServer!, { path: '/ws-io' });
 let connections = 0;
 let ready = false;
 let attempts = 0;
@@ -32,7 +32,7 @@ async function handle(req: Connect.IncomingMessage, res: import('node:http').Ser
   const url = req.url!;
   if (url.startsWith('/result/')) {
     res.end('ok');
-    finish(url.slice(8));
+    finish(decodeURIComponent(url.slice(8)));
     return;
   }
   if (url === '/publish') {

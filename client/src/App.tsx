@@ -1,17 +1,25 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { BrowserRouter, Navigate, Route, Routes, useMatch } from 'react-router';
-import Offline from './pages/Offline';
 import { matchApi } from './services/matchApi';
 import type { AppDispatch, RootState } from './app/store';
 import AppLayout from './layouts/AppLayout';
-import { Home, Matches, Leaderboard, MatchCentre } from './pages/MatchCentre';
-import Demo from './pages/Demo';
 import { useCurrentUserQuery } from './features/auth/authApi';
 import { logout, setUser } from './features/auth/authSlice';
-import AuthPage from './pages/AuthPage';
-import Admin from './pages/Admin';
 import ProtectedRoute from './routes/ProtectedRoute';
+
+const Offline = lazy(() => import('./pages/Offline'));
+const Home = lazy(() => import('./pages/MatchCentre').then(module => ({ default: module.Home })));
+const Matches = lazy(() => import('./pages/MatchCentre').then(module => ({ default: module.Matches })));
+const Leaderboard = lazy(() => import('./pages/MatchCentre').then(module => ({ default: module.Leaderboard })));
+const MatchCentre = lazy(() => import('./pages/MatchCentre').then(module => ({ default: module.MatchCentre })));
+const Demo = lazy(() => import('./pages/Demo'));
+const AuthPage = lazy(() => import('./pages/AuthPage'));
+const Admin = lazy(() => import('./pages/Admin'));
+
+function LoadingPage() {
+  return <main role="status" className="min-h-screen p-6 text-center text-slate-200">Loading Krikbuzz Live…</main>;
+}
 
 export default function App() {
   return <BrowserRouter><Connection /></BrowserRouter>;
@@ -55,8 +63,8 @@ function Connection() {
     void resume();
     return () => { active = false; };
   }, [refreshing, id, dispatch]);
-  if (offline) return <Offline refreshing={refreshing} failed={failed}
-    retry={() => setRefreshing(true)} />;
+  if (offline) return <Suspense fallback={<LoadingPage />}><Offline refreshing={refreshing} failed={failed}
+    retry={() => setRefreshing(true)} /></Suspense>;
   return <OnlineApp />;
 }
 
@@ -87,7 +95,7 @@ function OnlineApp() {
   }
 
   return (
-      <Routes>
+      <Suspense fallback={<LoadingPage />}><Routes>
         <Route element={<ProtectedRoute roles={['fan', 'admin']} />}>
           <Route element={<AppLayout />}>
             <Route element={<ProtectedRoute roles={['fan']} />}>
@@ -105,6 +113,6 @@ function OnlineApp() {
         <Route path="/login" element={<AuthPage key="login" />} />
         <Route path="/signup" element={<AuthPage key="signup" signup />} />
         <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+      </Routes></Suspense>
   );
 }

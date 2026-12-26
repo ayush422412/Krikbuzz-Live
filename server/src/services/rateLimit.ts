@@ -1,4 +1,5 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import mongoose from 'mongoose';
 import { redisClient } from '../config/redis.ts';
 import { logger } from '../utils/logger.ts';
 
@@ -49,6 +50,16 @@ export function reserveChat(userId: string, client = redisClient) {
 
 export function reserveQuestion(userId: string) {
   return reserveWindow('krikbuzz:ask:limit:' + userId, 10, 60000);
+}
+
+export function reserveLogin(email: string) {
+  const identity = createHash('sha256').update(email.trim().toLowerCase()).digest('hex');
+  return reserveWindow('krikbuzz:login:limit:' + (mongoose.connection.name || 'default') + ':' + identity, 10, 15 * 60 * 1000);
+}
+
+export function reserveAuthRequest(address: string) {
+  const identity = createHash('sha256').update(address).digest('hex');
+  return reserveWindow('krikbuzz:auth:limit:' + (mongoose.connection.name || 'default') + ':' + identity, 120, 60000);
 }
 
 async function reserveWindow(key: string, limit: number, windowMs: number, client = redisClient): Promise<Admission> {

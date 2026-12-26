@@ -661,17 +661,21 @@ test('50 native WebSocket clients across two Redis-backed instances receive each
     const remote = await setup(t, new BallBus(), channel);
     const { match, input } = await game();
     await persistDelivery(input, 'fanout-replay');
-    const clients: Array<{ client: WebSocket; balls: number[] }> = [];
+    const clients: Array<{ client: WebSocket; balls: number[]; receivedAt: number[] }> = [];
     t.after(() => clients.forEach(({ client }) => client.close()));
 
     async function watch(host: string, since = 0) {
       const client = new WebSocket(`ws://${host}/ws?matchId=${match.id}&since=${since}`);
       const balls: number[] = [];
+      const receivedAt: number[] = [];
       client.addEventListener('message', ({ data }) => {
         const packet = JSON.parse(String(data));
-        if (packet.type === 'ball' && Number.isSafeInteger(packet.seq)) balls.push(packet.seq);
+        if (packet.type === 'ball' && Number.isSafeInteger(packet.seq)) {
+          balls.push(packet.seq);
+          receivedAt.push(Date.now());
+        }
       });
-      clients.push({ client, balls });
+      clients.push({ client, balls, receivedAt });
       await Promise.race([
         once(client, 'open'),
         delay(3000).then(() => { client.close(); throw new Error('Native WebSocket did not open'); }),
@@ -686,6 +690,7 @@ test('50 native WebSocket clients across two Redis-backed instances receive each
     await persistDelivery(input, 'fanout-live');
     await until(() => clients.every(({ balls }) => balls[1] === 2), 1000);
     assert(Date.now() - started < 1000, 'live fan-out exceeded one second');
+    const latency = clients.map(({ receivedAt }) => receivedAt[1] - started);
     for (const { balls } of clients) assert.deepEqual(balls, [1, 2]);
 
     const disconnected = clients.shift()!;
@@ -699,6 +704,21 @@ test('50 native WebSocket clients across two Redis-backed instances receive each
     assert(Date.now() - resumedAt < 1000, 'post-reconnect live fan-out exceeded one second');
     for (const { balls } of clients.slice(0, -1)) assert.deepEqual(balls, [1, 2, 3, 4]);
     assert.deepEqual(resumed.balls, [2, 3, 4]);
+    for (const { balls, receivedAt } of clients) {
+      latency.push(receivedAt[balls.indexOf(4)] - resumedAt);
+    }
+    for (let seq = 5; seq <= 9; seq++) {
+      const sent = Date.now();
+      const delivery = seq > 6 ? { ...input, striker: input.nonStriker, nonStriker: input.striker } : input;
+      await persistDelivery(delivery, 'fanout-repeat-' + seq);
+      await until(() => clients.every(({ balls }) => balls.at(-1) === seq), 1000);
+      for (const { balls, receivedAt } of clients) latency.push(receivedAt[balls.indexOf(seq)] - sent);
+    }
+    latency.sort((a, b) => a - b);
+    assert(latency.at(-1)! < 1000, 'repeated live fan-out exceeded one second');
+    console.log('Local fan-out:', JSON.stringify({ clients: clients.length, instances: 2,
+      deliveries: 7, samples: latency.length, errors: 0, p50Ms: latency[Math.ceil(latency.length * .5) - 1],
+      p95Ms: latency[Math.ceil(latency.length * .95) - 1], maxMs: latency.at(-1) }));
   });
 
 test('committed balls reach both fans in order, excluding retries and other rooms',

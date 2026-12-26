@@ -1,6 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import { origins } from './config/origins.ts';
+import { trustedProxies } from './config/trustedProxies.ts';
 import helmet from 'helmet';
 import { errorHandler } from './middleware/errorHandler.ts';
 import { notFound } from './middleware/notFound.ts';
@@ -11,6 +12,8 @@ import images from './routes/images.ts';
 import push from './routes/push.ts';
 
 const app = express();
+const proxies = trustedProxies();
+if (proxies.length) app.set('trust proxy', proxies);
 
 app.use(helmet());
 app.use(cors({ origin: origins }));
