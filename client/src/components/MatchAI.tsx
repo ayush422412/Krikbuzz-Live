@@ -4,8 +4,6 @@ import { askError } from '../services/matchAI';
 import VoiceControls from './VoiceControls';
 import type { Scoreboard } from '../services/matchApi';
 
-const control = 'min-h-11 rounded-xl border px-3 text-sm font-semibold focus-visible:outline-2 disabled:opacity-50';
-
 function Recap({ id, innings, team }: { id: string; innings: number; team: string }) {
   const { currentData, isFetching, isError, error, refetch } = aiApi.useSummaryQuery(
     { id, innings }, { refetchOnMountOrArgChange: true },
@@ -18,32 +16,79 @@ function Recap({ id, innings, team }: { id: string; innings: number; team: strin
     return () => window.clearTimeout(timer);
   }, [currentData, recap, isError, refetch]);
   return (
-    <article className="min-w-0 space-y-2 border-t border-slate-300 pt-4 wrap-anywhere">
-      <h3 className="font-bold">Innings {innings} · {team} · {currentData?.status === 'completed' ? 'AI summary' : 'Scorecard recap'}</h3>
+    <article className="min-w-0 space-y-2.5 rounded-xl border border-white/12 bg-white/5 p-4 wrap-anywhere">
+      <h3 className="text-sm font-bold text-white">
+        Innings {innings} · {team} · {currentData?.status === 'completed' ? 'AI summary' : 'Scorecard recap'}
+      </h3>
       {recap ? <>
-        <p>{recap.summary}</p>
-        <ul className="list-disc space-y-1 pl-5 text-sm">
+        <p className="text-xs leading-relaxed text-slate-200/90">{recap.summary}</p>
+        <ul className="list-disc space-y-1.5 pl-5 text-xs text-slate-300">
           {recap.highlights.map(line => <li key={line}>{line}</li>)}
         </ul>
       </> : <>
-        <p role="status">{isFetching ? 'Loading summary…' : missing ? 'No summary available for this innings.'
-          : isError ? 'Couldn’t load the summary.' : currentData?.status === 'failed'
-            ? 'Summary generation failed.' : 'Preparing the innings summary…'}</p>
-        <button className={control} disabled={isFetching} onClick={() => refetch()}>Refresh summary</button>
+        <p role="status" className="text-xs text-slate-300/80">
+          {isFetching ? 'Loading summary…' : missing ? 'No summary available for this innings.'
+            : isError ? 'Couldn’t load the summary.' : currentData?.status === 'failed'
+              ? 'Summary generation failed.' : 'Preparing the innings summary…'}
+        </p>
+        <button className="glass-secondary-btn" disabled={isFetching} onClick={() => refetch()}>Refresh summary</button>
       </>}
     </article>
   );
 }
 
-export default function MatchAI({ board: { match, innings } }: { board: Scoreboard }) {
+export function InningsRecaps({ board: { match, innings }, showEmpty = false }: {
+  board: Scoreboard;
+  showEmpty?: boolean;
+}) {
+  const id = match._id;
+  const summaries = aiApi.useInningsListQuery({
+    id, stage: match.currentInnings + '-' + innings?.status,
+  }, { skip: match.currentInnings < 2 && innings?.status !== 'COMPLETED' });
+
+  const hasContent = summaries.isLoading || summaries.isError || !!summaries.currentData?.length;
+  if (!hasContent && !showEmpty) return null;
+
+  return (
+    <section className="glass-panel space-y-4" aria-labelledby="recaps-heading">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 id="recaps-heading" className="text-base font-extrabold tracking-tight text-white">
+            Innings recaps
+          </h2>
+          <p className="mt-0.5 text-xs text-slate-300/75">
+            AI-generated summaries and key highlights for completed innings.
+          </p>
+        </div>
+      </div>
+      {summaries.isLoading && <p role="status" className="text-xs text-slate-300">Checking completed innings…</p>}
+      {summaries.isError && <button className="glass-secondary-btn" onClick={() => summaries.refetch()}>Retry innings list</button>}
+      {summaries.currentData?.length ? (
+        <div className="grid gap-4 sm:grid-cols-2">
+          {summaries.currentData.map(row => (
+            <Recap key={row.inningsNumber} id={id} innings={row.inningsNumber} team={match[row.battingTeam].name} />
+          ))}
+        </div>
+      ) : !summaries.isLoading && !summaries.isError && showEmpty ? (
+        <div className="rounded-xl border border-white/10 bg-white/4 px-5 py-10 text-center">
+          <p className="text-sm font-semibold text-white">No completed innings yet</p>
+          <p className="mt-1 text-xs text-slate-300/75">
+            Innings recaps and highlights will appear automatically as soon as an innings concludes.
+          </p>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+export default function MatchAI({ board, showRecaps = true }: { board: Scoreboard; showRecaps?: boolean }) {
+  const { match, innings } = board;
   const id = match._id;
   const [question, setQuestion] = useState('');
   const input = useRef<HTMLInputElement>(null);
   const sending = useRef(false);
   const [ask, result] = aiApi.useAskMutation();
-  const summaries = aiApi.useInningsListQuery({
-    id, stage: match.currentInnings + '-' + innings?.status,
-  }, { skip: match.currentInnings < 2 && innings?.status !== 'COMPLETED' });
+  const answered = result.data ? result.originalArgs?.question : undefined;
   const suggestions = ['Where is the match being played?'];
   if (innings?.status === 'IN_PROGRESS' && innings.striker && innings.nonStriker) {
     suggestions.push('Who is batting right now?');
@@ -51,45 +96,67 @@ export default function MatchAI({ board: { match, innings } }: { board: Scoreboa
   if (innings?.legalBalls) suggestions.push('What is the current run rate?', 'Who scored the most runs?');
 
   return (
-    <section className="panel space-y-4" aria-labelledby="ask-heading">
-      <h2 id="ask-heading" className="text-lg font-bold">Ask the Match</h2>
-      <form className="space-y-3" onSubmit={async event => {
-        event.preventDefault();
-        if (sending.current || !question.trim()) return;
-        sending.current = true;
-        try {
-          await ask({ id, question: question.trim() });
-        } finally {
-          sending.current = false;
-        }
-      }}>
-        <div className="flex flex-wrap gap-2">
-          {suggestions.map(text => <button key={text} type="button" className={control}
-            onClick={() => { setQuestion(text); input.current?.focus(); }}>{text}</button>)}
+    <div className="space-y-4">
+      <section className="glass-panel space-y-4" aria-labelledby="ask-heading">
+        <div>
+          <h2 id="ask-heading" className="text-base font-extrabold tracking-tight text-white">Ask the Match</h2>
+          <p className="mt-0.5 text-xs text-slate-300/75">AI Cricket Assistant</p>
         </div>
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <label className="sr-only" htmlFor="question">Question about this match</label>
-          <input className="min-h-11 min-w-0 flex-1 rounded-xl border px-3 focus-visible:outline-2"
-            ref={input} id="question" required maxLength={400} placeholder="Ask about the score or players"
-            value={question} onChange={event => setQuestion(event.target.value)} />
-          <button className={control + ' bg-emerald-800 text-white'} disabled={!question.trim() || result.isLoading}>
-            {result.isLoading ? 'Asking…' : 'Ask'}
-          </button>
+        <form className="space-y-3" onSubmit={async event => {
+          event.preventDefault();
+          if (sending.current || !question.trim()) return;
+          sending.current = true;
+          try {
+            const response = await ask({ id, question: question.trim() });
+            if (response.data) setQuestion(draft => draft === question ? '' : draft);
+          } finally {
+            sending.current = false;
+          }
+        }}>
+          <div className="flex flex-wrap gap-2">
+            {suggestions.filter(text => text !== answered).map(text => (
+              <button
+                key={text}
+                type="button"
+                className="glass-chip-btn"
+                onClick={() => { setQuestion(text); input.current?.focus(); }}
+              >
+                {text}
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <label className="sr-only" htmlFor="question">Question about this match</label>
+            <input
+              className="glass-input flex-1"
+              ref={input}
+              id="question"
+              required
+              maxLength={400}
+              placeholder="Ask about the score or players…"
+              value={question}
+              onChange={event => setQuestion(event.target.value)}
+            />
+            <button className="glass-primary-btn shrink-0" disabled={!question.trim() || result.isLoading}>
+              {result.isLoading ? 'Asking…' : 'Ask'}
+            </button>
+          </div>
+        </form>
+        <VoiceControls answer={result.data?.answer} fill={text => {
+          setQuestion(text);
+          input.current?.focus();
+        }} />
+        <div aria-live="polite" className="space-y-1.5 text-sm wrap-anywhere">
+          {answered && <p className="text-slate-300"><strong className="text-white">You · </strong>{answered}</p>}
+          {result.data && (
+            <p className="rounded-xl border border-emerald-400/25 bg-emerald-500/12 p-3 text-emerald-50">
+              <strong className="text-[#34d399]">Answer · </strong>{result.data.answer}
+            </p>
+          )}
+          {result.error && <p role="alert" className="text-xs text-rose-200">{askError(result.error)}</p>}
         </div>
-      </form>
-      <VoiceControls answer={result.data?.answer} fill={text => {
-        setQuestion(text);
-        input.current?.focus();
-      }} />
-      <div aria-live="polite" className="space-y-1 wrap-anywhere">
-        {result.originalArgs && <p><strong>You · </strong>{result.originalArgs.question}</p>}
-        {result.data && <p><strong>Answer · </strong>{result.data.answer}</p>}
-        {result.error && <p role="alert">{askError(result.error)}</p>}
-      </div>
-      {summaries.isLoading && <p role="status">Checking completed innings…</p>}
-      {summaries.isError && <button className={control} onClick={() => summaries.refetch()}>Retry innings list</button>}
-      {summaries.currentData?.map(row => <Recap key={row.inningsNumber} id={id}
-        innings={row.inningsNumber} team={match[row.battingTeam].name} />)}
-    </section>
+      </section>
+      {showRecaps && <InningsRecaps board={board} />}
+    </div>
   );
 }

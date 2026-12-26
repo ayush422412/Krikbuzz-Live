@@ -47,7 +47,7 @@ try {
   server.listen(port);
   await once(server, 'listening');
   logger.info({ port }, 'Krikbuzz Live backend listening');
-  const simulator = startSimulator();
+  const simulator = startSimulator(io);
   const scoring = startPredictionScoring();
   const commentary = await startCommentary(io);
   const push = await startWicketPush();

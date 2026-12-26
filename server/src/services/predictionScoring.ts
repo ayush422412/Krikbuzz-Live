@@ -2,6 +2,7 @@ import { buckets, type PredictionData } from '../models/Prediction.ts';
 import * as repository from '../repositories/predictionRepository.ts';
 import { logger } from '../utils/logger.ts';
 import { invalidateRankings } from './leaderboardCache.ts';
+import { deliveryEvents, type CommittedBall } from './deliveryTransaction.ts';
 
 type Bucket = PredictionData['bucket'];
 
@@ -42,11 +43,16 @@ export function startPredictionScoring() {
       .catch(() => logger.warn('Prediction scoring unavailable, retrying'))
       .finally(() => { active = undefined; });
   }
-  const timer = setInterval(poll, 1000);
+  function committed({ innings, delivery }: CommittedBall) {
+    if (innings.status === 'COMPLETED' || (delivery.isLegalDelivery && innings.legalBalls % 6 === 0)) poll();
+  }
+  deliveryEvents.on('committed', committed);
+  const timer = setInterval(poll, 15000);
   poll();
   return {
     async stop() {
       clearInterval(timer);
+      deliveryEvents.off('committed', committed);
       await active;
     },
   };

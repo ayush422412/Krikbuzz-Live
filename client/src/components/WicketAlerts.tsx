@@ -32,16 +32,18 @@ const push = baseApi.injectEndpoints({
   }),
 });
 
-export default function WicketAlerts({ matchId, completed = false }: { matchId: string; completed?: boolean }) {
+export default function WicketAlerts({ matchId, completed = false, compact = false }: {
+  matchId: string; completed?: boolean; compact?: boolean;
+}) {
   const user = useSelector((state: RootState) => state.auth.user);
   if (user?.role !== 'fan') return null;
   if (!('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window)) {
-    return <p className="text-sm">Wicket alerts aren’t supported by this browser.</p>;
+    return compact ? null : <p className="text-sm">Wicket alerts aren’t supported by this browser.</p>;
   }
-  return <PreferenceControl key={user.id + ':' + matchId} matchId={matchId} completed={completed} />;
+  return <PreferenceControl key={user.id + ':' + matchId} matchId={matchId} completed={completed} compact={compact} />;
 }
 
-function PreferenceControl({ matchId, completed }: { matchId: string; completed: boolean }) {
+function PreferenceControl({ matchId, completed, compact }: { matchId: string; completed: boolean; compact: boolean }) {
   const config = push.usePushConfigQuery();
   const key = config.data?.publicKey;
   const [check] = push.usePushStatusMutation();
@@ -128,20 +130,26 @@ function PreferenceControl({ matchId, completed }: { matchId: string; completed:
 
   if (completed && !active && !message) return null;
   return (
-    <section className="panel flex flex-wrap items-center justify-between gap-3 text-sm" aria-label="Wicket alerts">
-      <div role="status">
-        <strong>Wicket alerts · {busy ? 'Checking…' : active ? 'Subscribed' : 'Off'}</strong>
-        <p>{permission === 'denied' ? 'Permission denied. Check your browser settings.'
-          : permission === 'granted' ? 'Notifications allowed in this browser.'
-          : 'Your browser may ask for permission when you subscribe.'}</p>
-        {message && <p>{message}</p>}
-        {!key && !active && !config.isFetching && <p>Wicket alerts are currently unavailable.</p>}
-      </div>
-      <button type="button" className="min-h-11 rounded-xl border px-4 font-semibold disabled:opacity-50"
+    <section className={compact ? 'wicket-alerts-compact' : 'panel flex flex-wrap items-center justify-between gap-3 text-sm'} aria-label="Wicket alerts">
+      {!compact && <div role="status">
+          <strong>Wicket alerts · {busy ? 'Checking…' : active ? 'Subscribed' : 'Off'}</strong>
+          <p>{permission === 'denied' ? 'Permission denied. Check your browser settings.'
+            : permission === 'granted' ? 'Notifications allowed in this browser.'
+            : 'Your browser may ask for permission when you subscribe.'}</p>
+          {message && <p>{message}</p>}
+          {!key && !active && !config.isFetching && <p>Wicket alerts are currently unavailable.</p>}
+        </div>}
+      <button type="button" className={(compact ? 'wicket-alerts-button ' : '') + 'min-h-11 rounded-xl border px-4 font-semibold disabled:opacity-50'}
+        aria-label={active ? 'Turn off wicket alerts for this match' : 'Turn on wicket alerts for this match'}
+        aria-pressed={active}
+        title={message || (active ? 'Wicket alerts are on' : 'Get notified when a wicket falls')}
+        data-active={active}
         disabled={busy || (!!manager && !active && (completed || !key || permission === 'denied'))}
         onClick={() => manager ? void toggle() : setAttempt(value => value + 1)}>
-        {!manager && !busy ? 'Retry' : active ? 'Unsubscribe' : 'Subscribe to wicket alerts'}
+        {compact ? <><span aria-hidden="true">{active ? '🔔' : '🔕'}</span> {busy ? 'Checking alerts…' : active ? 'Wicket alerts on' : 'Wicket alerts'}</>
+          : !manager && !busy ? 'Retry' : active ? 'Unsubscribe' : 'Subscribe to wicket alerts'}
       </button>
+      {compact && message && <span role="status" className="sr-only">{message}</span>}
     </section>
   );
 }

@@ -21,10 +21,15 @@ export function createMatch(input: MatchInput) {
   return Match.create({ ...input, status: 'UPCOMING', currentInnings: 1 });
 }
 
-export function latestDemo() {
-  // Fixed-width round numbers sort in series order on the unique publicId index.
-  return Match.findOne({ publicId: /^demo(?:-[0-9]{10})?$/ })
-    .sort({ publicId: -1 }).select('publicId status').lean();
+export function demoMatches() {
+  return Match.aggregate<MatchWithInnings>([
+    { $match: { $or: [
+      { publicId: 'demo', status: 'LIVE' },
+      { publicId: /^demo-[0-9]{10}$/, status: 'COMPLETED' },
+    ] } },
+    { $sort: { status: -1, publicId: -1 } }, { $limit: 3 }, lookup,
+    { $unset: ['__v', 'lastDeliverySeq'] },
+  ]).readConcern('snapshot');
 }
 
 export function ensureDemo(input: MatchInput, publicId = 'demo') {
@@ -54,7 +59,7 @@ type Snapshot = MatchData & {
   recentDeliveries: DeliveryData[];
 };
 
-export async function scoreboardSnapshot(_id: Types.ObjectId) {
+export async function scoreboardSnapshot(_id: Types.ObjectId, deliveryLimit = 6) {
   const [snapshot] = await Match.aggregate<Snapshot>([
     { $match: { _id } },
     { $lookup: {
@@ -69,7 +74,7 @@ export async function scoreboardSnapshot(_id: Types.ObjectId) {
       let: { current: '$innings._id' },
       pipeline: [
         { $match: { $expr: { $eq: ['$inningsId', '$$current'] } } },
-        { $sort: { seq: -1 } }, { $limit: 6 },
+        { $sort: { seq: -1 } }, { $limit: deliveryLimit },
         { $unset: ['eventId', 'eventHash', '__v'] },
       ],
       as: 'recentDeliveries',
@@ -114,6 +119,7 @@ export function saveEdit(match: Pick<MatchWithInnings, '_id' | 'status' | 'updat
 
 export async function overview() {
   const counts = await Match.aggregate<{ _id: MatchData['status']; count: number }>([
+    { $match: { publicId: { $not: /^demo(?:-\d{10})?$/i } } },
     { $group: { _id: '$status', count: { $sum: 1 } } },
   ]);
   return { LIVE: 0, UPCOMING: 0, COMPLETED: 0, ...Object.fromEntries(counts.map(c => [c._id, c.count])) };

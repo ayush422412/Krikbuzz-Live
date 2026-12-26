@@ -49,6 +49,12 @@ export function fail(id: string) {
     { $set: { status: 'failed' }, $unset: { nextCheck: 1 } });
 }
 
+export function retryFailed() {
+  return Commentary.updateMany({ status: 'failed' }, {
+    $set: { status: 'pending', nextCheck: new Date() },
+  });
+}
+
 export function history(matchId: Types.ObjectId, since: number, limit: number) {
   return Commentary.find({ matchId, status: 'completed', deliverySeq: { $gt: since } })
     .select('matchId innings deliverySeq text updatedAt').sort({ deliverySeq: 1 }).limit(limit + 1).lean();

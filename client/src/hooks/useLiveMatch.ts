@@ -11,6 +11,7 @@ import type { Commentary, SummaryReady } from '../services/matchAI';
 
 interface Cursor { matchId: string; seq: number }
 interface Ball extends Cursor {
+  innings: { status: string };
   type: 'ball';
   inningsId: string;
   delivery: Omit<Delivery, 'matchId' | 'inningsId' | 'seq'>;
@@ -38,7 +39,14 @@ export function useLiveMatch(id: string, historySeq: number, matchId?: string) {
     let socket: Socket<Events>;
     let retry: number | undefined;
     let delay = 1000;
-    const refresh = () => dispatch(matchApi.util.invalidateTags(['Matches', { type: 'Scoreboard', id }]));
+    let dirty = false;
+    function refresh() {
+      dirty = document.hidden;
+      if (!dirty) dispatch(matchApi.util.invalidateTags([{ type: 'Scoreboard', id }]));
+    }
+    function visible() {
+      if (dirty && !document.hidden) refresh();
+    }
 
     function close() {
       socket.removeAllListeners();
@@ -56,7 +64,7 @@ export function useLiveMatch(id: string, historySeq: number, matchId?: string) {
       setStatus('Connecting…');
       let synced = false;
       socket = io(new URL(import.meta.env.VITE_API_BASE_URL, location.origin).origin, {
-        path: '/ws', transports: ['websocket'], auth: { token: session.read() },
+        path: '/ws-io', transports: ['websocket'], auth: { token: session.read() },
         query: { matchId, since: latest() }, reconnection: false, forceNew: true,
         autoConnect: false, timeout: 10000,
       });
@@ -91,6 +99,9 @@ export function useLiveMatch(id: string, historySeq: number, matchId?: string) {
           }
         }));
         processed = seq;
+        if (event.innings?.status === 'COMPLETED') {
+          dispatch(matchApi.util.invalidateTags([{ type: 'Matches', id: event.matchId }]));
+        }
         if (synced) refresh();
       });
       socket.on('replay:complete', cursor => {
@@ -116,9 +127,11 @@ export function useLiveMatch(id: string, historySeq: number, matchId?: string) {
     }
 
     connect();
+    document.addEventListener('visibilitychange', visible);
     window.addEventListener('pagehide', suspend);
     window.addEventListener('pageshow', restore);
     return () => {
+      document.removeEventListener('visibilitychange', visible);
       window.removeEventListener('pagehide', suspend);
       window.removeEventListener('pageshow', restore);
       suspend();

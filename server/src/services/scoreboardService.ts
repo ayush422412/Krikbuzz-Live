@@ -9,7 +9,7 @@ export async function getScoreboard(id: string) {
   const cached = await readScoreboard(scoreboardKey(version));
   if (cached) return cached;
 
-  const snapshot = await scoreboardSnapshot(version._id);
+  const snapshot = await scoreboardSnapshot(version._id, 18);
   if (!snapshot) return null;
   const board = scoreboardFromSnapshot(snapshot);
   await cacheScoreboard(scoreboardKey(snapshot), board);

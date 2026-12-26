@@ -1,52 +1,74 @@
 import { z } from 'zod';
-import { structuredAI } from './structuredAI.ts';
+import { structuredAI, CreditUnavailable } from './structuredAI.ts';
 import type { deliveryFacts } from '../repositories/commentaryRepository.ts';
+import { logger } from '../utils/logger.ts';
 
 type Facts = NonNullable<Awaited<ReturnType<typeof deliveryFacts>>>;
 
 const labels = {
   wides: 'wide', noBalls: 'no-ball', byes: 'bye', legByes: 'leg-bye', penaltyRuns: 'penalty run',
 } as const;
+let unavailableUntil = 0;
 
-// Build a vocabulary for this delivery only. Player names never enter the
-// prompt. Four or six bat runs alone cannot establish how the runs were made.
+function factualFallback({ ball }: Facts) {
+  const extras = (Object.keys(labels) as (keyof typeof labels)[])
+    .filter(key => ball.extras[key] > 0)
+    .map(key => `${ball.extras[key]} ${labels[key]}${ball.extras[key] === 1 ? '' : 's'}`);
+  if (ball.wicket) return `Wicket by ${ball.bowler}.`;
+  const score = ball.runs ? `${ball.runs} run${ball.runs === 1 ? '' : 's'} by ${ball.batsman}` : '';
+  const extraText = extras.map(extra => `${extra} by ${ball.bowler}`);
+  return `${[score, ...extraText].filter(Boolean).join(', ') || `Dot ball by ${ball.bowler}`}.`;
+}
+
+function providerFailure(error: unknown) {
+  if (error instanceof CreditUnavailable) return 'quota';
+  if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) return 'timeout';
+  if (error instanceof Error) {
+    const status = /^Gemini API request failed \(HTTP \d{3}(?: [A-Z_]+)?\)$/.exec(error.message);
+    if (status) return status[0];
+  }
+  return 'provider_error';
+}
+
 function phrases({ ball }: Facts) {
   const extras = (Object.keys(labels) as (keyof typeof labels)[])
     .filter(key => ball.extras[key] > 0)
-    .map(key => ball.extras[key] + ' ' + labels[key] + (ball.extras[key] === 1 ? '' : 's'));
-  const runs = ball.runs + (ball.runs === 1 ? ' run' : ' runs');
-  const total = ball.totalRuns + (ball.totalRuns === 1 ? ' run' : ' runs');
-  const scoring = extras.length
-    ? [total + ' added', [ball.runs ? runs + ' off the bat' : '', ...extras].filter(Boolean).join(', ')]
-    : ball.runs ? [runs + ' off the bat', runs + ' for {batter}'] : ['no run', 'nothing added'];
-  if (ball.wicket) {
-    if (!ball.dismissalType || !ball.dismissedPlayer) throw new Error('Missing dismissal');
-    const dismissal = ball.dismissalType.toLowerCase().replaceAll('_', ' ');
-    return ['{out} is out (' + dismissal + ')', 'wicket! {out}, ' + dismissal]
-      .map(line => line + (ball.totalRuns ? ', ' + scoring[0] : ''));
-  }
-  return scoring;
+    .map(key => `${ball.extras[key]} ${labels[key]}${ball.extras[key] === 1 ? '' : 's'}`);
+  const runs = `${ball.runs} run${ball.runs === 1 ? '' : 's'}`;
+  if (ball.wicket) return ['Wicket by {bowler}'];
+  return [
+    ...(ball.runs ? [`${runs} by {batter}`] : []),
+    ...extras.map(extra => `${extra} by {bowler}`),
+    ...(!ball.runs && !extras.length ? ['Dot ball by {bowler}'] : []),
+  ];
 }
 
 export async function generateCommentary(facts: Facts) {
-  const { ball, innings, battingTeam, bowlingTeam } = facts;
-  const leads = ['{bowler} to {batter}', 'Over ' + ball.over + ', ball ' + ball.ballInOver, '{bowler} bowls'];
+  if (Date.now() < unavailableUntil || !process.env.GEMINI_API_KEY?.trim()) return factualFallback(facts);
+  const { ball, innings } = facts;
   const outcomes = phrases(facts);
-  const answer = await structuredAI({
-    name: 'ball_call', model: process.env.OPENAI_COMMENTARY_MODEL,
-    instructions: 'Compose a concise live cricket call. Combine a lead and outcome. Prefer specific extras and avoid repeating names. Keep placeholders intact.',
-    input: {
-      innings, battingTeam, bowlingTeam, over: ball.over, ballInOver: ball.ballInOver,
-      batRuns: ball.runs, extras: ball.extras, totalRuns: ball.totalRuns,
-      wicket: ball.wicket, dismissal: ball.dismissalType, legal: ball.isLegalDelivery,
-    },
-    schema: {
-      type: 'object', additionalProperties: false, required: ['lead', 'outcome'],
-      properties: { lead: { type: 'string', enum: leads }, outcome: { type: 'string', enum: outcomes } },
-    },
-  });
-  const line = z.strictObject({ lead: z.enum(leads), outcome: z.enum(outcomes) }).parse(answer);
-  const names: Record<string, string> = { batter: ball.batsman, bowler: ball.bowler, out: ball.dismissedPlayer ?? '' };
-  const text = (line.lead + ' — ' + line.outcome + '.').replace(/\{(batter|bowler|out)\}/g, (_, role) => names[role]);
-  return z.string().min(1).max(320).regex(/^[^\p{Cc}]+$/u).parse(text);
+  try {
+    const answer = await structuredAI({
+      name: 'ball_call', provider: 'gemini', model: process.env.GEMINI_COMMENTARY_MODEL || process.env.GEMINI_SUMMARY_MODEL,
+      instructions: 'Choose the supplied short commentary for this delivery. Use only the supplied delivery facts. Preserve placeholders exactly.',
+      input: {
+        innings, over: ball.over, ballInOver: ball.ballInOver,
+        batRuns: ball.runs, extras: ball.extras, totalRuns: ball.totalRuns,
+        wicket: ball.wicket, dismissal: ball.dismissalType, legal: ball.isLegalDelivery,
+      },
+      schema: {
+        type: 'object', additionalProperties: false, required: ['commentary'],
+        properties: { commentary: { type: 'string', enum: outcomes } },
+      },
+    });
+    const line = z.strictObject({ commentary: z.enum(outcomes) }).parse(answer);
+    const names: Record<string, string> = { batter: ball.batsman, bowler: ball.bowler };
+    return z.string().min(1).max(140).regex(/^[^\p{Cc}]+$/u)
+      .parse(line.commentary.replace(/\{(batter|bowler)\}/g, (_, role) => names[role]) + '.');
+  } catch (error) {
+    const reason = providerFailure(error);
+    unavailableUntil = Date.now() + (reason === 'quota' ? 300_000 : 60_000);
+    logger.warn({ reason }, 'Using factual spoken-commentary fallback');
+    return factualFallback(facts);
+  }
 }

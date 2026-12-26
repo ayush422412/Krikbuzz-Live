@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 144" fill="none">
+  <path d="M64 5 117 22v47c0 31-22 55-53 68C33 124 11 100 11 69V22L64 5Z" fill="#063c35" stroke="#d8ae43" stroke-width="7"/>
+  <path d="M20 29 64 15l44 14v20H20V29Z" fill="#082a50"/>
+  <path d="M20 49h88v20c0 9-3 17-8 25L64 111 28 94c-5-8-8-16-8-25V49Z" fill="#0d4a3e"/>
+  <g fill="#ffd15e">
+    <path d="m36 29 2.4 5 5.5.8-4 3.9.9 5.5-4.8-2.6-4.9 2.6.9-5.5-4-3.9 5.5-.8L36 29Z"/>
+    <path d="m57 20 2 4.2 4.6.7-3.3 3.2.8 4.6-4.1-2.2-4.1 2.2.8-4.6-3.3-3.2 4.6-.7 2-4.2Z"/>
+    <path d="m78 20 2 4.2 4.6.7-3.3 3.2.8 4.6-4.1-2.2-4.1 2.2.8-4.6-3.3-3.2 4.6-.7 2-4.2Z"/>
+    <path d="m96 32 2 4.2 4.6.7-3.3 3.2.8 4.6-4.1-2.2-4.1 2.2.8-4.6L88 37l4.6-.7 2-4.2Z"/>
+  </g>
+  <circle cx="64" cy="70" r="20" fill="#f5c44f"/>
+  <path d="M51 62c10 0 17 7 23 17m-24-7c7 0 12 4 16 10" stroke="#12483c" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M48 55h32v6H48z" fill="#fff4cf"/>
+  <text x="64" y="111" fill="#fff4cf" font-family="Arial,sans-serif" font-size="13" font-weight="800" letter-spacing="1.6" text-anchor="middle">AUS</text>
+</svg>

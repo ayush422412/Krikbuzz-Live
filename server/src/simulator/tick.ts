@@ -5,14 +5,16 @@ import Innings from '../models/Innings.ts';
 import Match from '../models/Match.ts';
 import { deliveryTransaction } from '../services/deliveryTransaction.ts';
 import { persistDelivery } from '../services/deliveryService.ts';
-import { finishTick, type Lease } from './coordination.ts';
+import { finishTick, scheduleMatch, type Lease } from './coordination.ts';
+import { demoConfig, type DemoConfig } from './demoConfig.ts';
 import { generateDelivery, lineup } from './generator.ts';
 import { advanceInnings, currentInnings } from './matchState.ts';
+import { liveDemo } from './demo.ts';
 
-export async function runTick(job: Lease) {
+export async function runTick(job: Lease, config = demoConfig()) {
   // Redis guards one tick. MongoDB's transactional fence remains authoritative
   // during an outage, after a pause, or when an expired lease changes hands.
-  if (!redisClient?.isReady) return scoreTick(job);
+  if (!redisClient?.isReady) return scoreTick(job, config);
   const client = redisClient.withCommandOptions({ timeout: 500, rejectInFlight: true });
   const key = 'krikbuzz:tick:' + job._id;
   const token = job.owner + ':' + job.generation;
@@ -20,7 +22,7 @@ export async function runTick(job: Lease) {
   const owned = "if redis.call('get',KEYS[1]) == ARGV[1] then return ";
   const options = { keys: [key], arguments: [token] };
   try {
-    return await scoreTick(job, async () => {
+    return await scoreTick(job, config, async () => {
       if (!await client.eval(owned + "redis.call('pexpire',KEYS[1],2600) end", options)) {
         throw new Error('Simulation lease lost');
       }
@@ -31,7 +33,7 @@ export async function runTick(job: Lease) {
   }
 }
 
-function scoreTick(job: Lease, renew?: () => Promise<void>) {
+function scoreTick(job: Lease, config: DemoConfig, renew?: () => Promise<void>) {
   return deliveryTransaction(String(job._id), async tx => {
     const { session } = tx;
     const match = await Match.findById(job._id).select('+lastDeliverySeq').session(session).lean();
@@ -60,6 +62,10 @@ function scoreTick(job: Lease, renew?: () => Promise<void>) {
         Boolean(input.extras?.noBalls || (job.freeHit && input.extras?.wides));
     }
     const completed = inningsEnded && await advanceInnings(match, innings.battingTeam, session);
+    if (completed && match.publicId === 'demo') {
+      const next = await liveDemo(session);
+      await scheduleMatch(next, config, session, job.activeUntil);
+    }
     await renew?.();
     await finishTick(job, session, completed, freeHit);
     return completed ? 'completed' : 'running';

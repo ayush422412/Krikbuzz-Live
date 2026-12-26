@@ -108,7 +108,10 @@ async function verify() {
   await new Promise(resolve => setTimeout(resolve, 50));
   if (document.activeElement?.id !== 'question') throw new Error('focus');
   document.querySelector('form')!.requestSubmit();
+  document.querySelector('form')!.requestSubmit();
   await waitFor('Ground');
+  if (document.querySelector<HTMLInputElement>('#question')!.value ||
+      text().split('Where is the match being played?').length !== 2) throw new Error('duplicate question');
   await click('Use microphone');
   await waitFor('Microphone access denied');
   await click('Use microphone');
@@ -128,6 +131,8 @@ async function verify() {
   await click('Use microphone');
   await fetch('/cut');
   await waitFor('Call 3');
+  if (document.querySelectorAll('#ask-heading').length !== 1 ||
+      text().split('Answer · Ground').length !== 2) throw new Error('duplicate answer after reconnect');
   if (text().split('Call 2').length !== 2 || document.documentElement.scrollWidth > innerWidth) throw new Error('layout');
   fake(window, 'SpeechRecognition', undefined);
   fake(window, 'webkitSpeechRecognition', undefined);

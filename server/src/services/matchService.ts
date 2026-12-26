@@ -34,6 +34,10 @@ export function ensureDemoMatch(input: unknown, round = 1) {
 
 type Match = NonNullable<Awaited<ReturnType<typeof repository.findMatch>>>;
 
+export async function demoMatches() {
+  return { matches: (await repository.demoMatches()).map(withScore) };
+}
+
 function withScore(match: Match) {
   const current = match.innings.find(i => i.inningsNumber === match.currentInnings);
   const currentScore = current ? {

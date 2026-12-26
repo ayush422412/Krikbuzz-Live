@@ -73,15 +73,35 @@ export interface Ranking {
   predictionsScored: number;
 }
 
-export async function rankings(matchId: Types.ObjectId, page: number, limit: number) {
+const archive = 'retired_prediction_totals';
+const totals = {
+  _id: '$userId',
+  points: { $sum: '$points' },
+  exactPredictions: { $sum: { $cond: [{ $eq: ['$points', 10] }, 1, 0] } },
+  predictionsScored: { $sum: 1 },
+};
+
+// Only lifetime totals survive demo cleanup. The match deletion guards against double credit.
+export async function archiveRankings(matchId: Types.ObjectId, session: ClientSession) {
+  const rows = await Prediction.aggregate<Pick<Ranking, 'points' | 'exactPredictions' | 'predictionsScored'> & { _id: Types.ObjectId }>([
+    { $match: { matchId, status: 'scored' } }, { $group: totals },
+  ]).session(session);
+  if (rows.length) await Prediction.db.collection(archive).bulkWrite(rows.map(({ _id, ...stats }) => ({
+    updateOne: { filter: { _id }, update: { $inc: stats }, upsert: true },
+  })), { session });
+}
+
+export async function rankings(matchId: Types.ObjectId | null, page: number, limit: number) {
   const [result] = await Prediction.aggregate<{ leaderboard: Ranking[]; counts: { total: number }[] }>([
-    { $match: { matchId, status: 'scored' } },
-    { $group: {
-      _id: '$userId',
-      points: { $sum: '$points' },
-      exactPredictions: { $sum: { $cond: [{ $eq: ['$points', 10] }, 1, 0] } },
-      predictionsScored: { $sum: 1 },
-    } },
+    { $match: matchId ? { matchId, status: 'scored' } : { status: 'scored' } },
+    { $group: totals },
+    ...(!matchId ? [
+      { $unionWith: archive },
+      { $group: {
+        _id: '$_id', points: { $sum: '$points' },
+        exactPredictions: { $sum: '$exactPredictions' }, predictionsScored: { $sum: '$predictionsScored' },
+      } },
+    ] : []),
     { $lookup: {
       from: User.collection.name, localField: '_id', foreignField: '_id',
       pipeline: [{ $project: { _id: 0, name: 1 } }], as: 'profile',
@@ -100,7 +120,7 @@ export async function rankings(matchId: Types.ObjectId, page: number, limit: num
         } },
       ],
     } },
-  ]).allowDiskUse(true);
+  ]).allowDiskUse(true).readConcern('snapshot');
   const total = result.counts[0]?.total ?? 0;
   return { leaderboard: result.leaderboard, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } };
 }

@@ -13,6 +13,12 @@ export async function ownPrediction(id: string, userId: string, query: unknown) 
   return { prediction: await repository.ownPrediction({ ...position, matchId: match._id }, userId) };
 }
 
+export function globalLeaderboard(query: unknown) {
+  const parsed = leaderboardQuery.safeParse(query);
+  if (!parsed.success) return null;
+  return repository.rankings(null, parsed.data.page, parsed.data.limit);
+}
+
 export async function leaderboard(id: string, query: unknown) {
   const { page, limit } = leaderboardQuery.parse(query);
   const match = await resolveMatchId(matchIdentifier.parse(id));

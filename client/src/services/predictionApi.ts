@@ -36,8 +36,8 @@ export const predictionApi = baseApi.enhanceEndpoints({ addTagTypes: ['Pick', 'R
       }),
       invalidatesTags: (_, __, position) => [tag(position)],
     }),
-    rankings: build.query<Standings, { id: string; page: number }>({
-      query: ({ id, page }) => ({ url: 'matches/' + encodeURIComponent(id) + '/leaderboard', params: { page } }),
+    rankings: build.query<Standings, { id?: string; page: number }>({
+      query: ({ id, page }) => ({ url: id ? 'matches/' + encodeURIComponent(id) + '/leaderboard' : 'leaderboard', params: { page } }),
       providesTags: (_, __, { id }) => [{ type: 'Rankings', id }],
     }),
   }),

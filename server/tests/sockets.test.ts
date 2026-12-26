@@ -1,3 +1,5 @@
+import { startSimulator } from '../src/simulator/lifecycle.ts';
+import { controlSimulation } from '../src/simulator/coordination.ts';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
@@ -66,7 +68,7 @@ async function setup(t: TestContext, bus = deliveryEvents, key?: string) {
 }
 
 async function handshake(host: string, auth: object, query = '', listen?: (client: WebSocket) => void) {
-  const client = new WebSocket('ws://' + host + '/ws/?EIO=4&transport=websocket' + query);
+  const client = new WebSocket('ws://' + host + '/ws-io/?EIO=4&transport=websocket' + query);
   // Engine.IO sends OPEN first. Packet 40 connects the default Socket.IO namespace.
   const [open] = await once(client, 'message');
   assert.match(open.data, /^0\{/);
@@ -613,7 +615,7 @@ test('Redis adapter forwards across independent servers, deduplicates and restor
     // A later packet triggers a MongoDB read for the missing sequence.
     await a.publisher.connect();
     assert.equal((await health()).status, 200);
-    assert.equal(remote.listenerCount('received'), 2);
+    assert.equal(remote.listenerCount('received'), 3);
     localServer.io.serverSideEmit('match:committed', local.balls[3]);
     localServer.io.serverSideEmit('match:committed', local.balls[2]);
     await until(() => viewer.balls.length === 4);
@@ -650,6 +652,53 @@ test('Redis adapter forwards across independent servers, deduplicates and restor
     assert.equal(viewer.balls.length, 6);
     assert.equal(local.balls.length, 7);
     assert.deepEqual(outside.balls, []);
+  });
+
+test('50 native WebSocket clients across two Redis-backed instances receive each live ball within one second',
+  { skip: !process.env.REDIS_URL, timeout: 15000 }, async t => {
+    const channel = 'krikbuzz:fanout:' + randomUUID();
+    const local = await setup(t, deliveryEvents, channel);
+    const remote = await setup(t, new BallBus(), channel);
+    const { match, input } = await game();
+    await persistDelivery(input, 'fanout-replay');
+    const clients: Array<{ client: WebSocket; balls: number[] }> = [];
+    t.after(() => clients.forEach(({ client }) => client.close()));
+
+    async function watch(host: string, since = 0) {
+      const client = new WebSocket(`ws://${host}/ws?matchId=${match.id}&since=${since}`);
+      const balls: number[] = [];
+      client.addEventListener('message', ({ data }) => {
+        const packet = JSON.parse(String(data));
+        if (packet.type === 'ball' && Number.isSafeInteger(packet.seq)) balls.push(packet.seq);
+      });
+      clients.push({ client, balls });
+      await Promise.race([
+        once(client, 'open'),
+        delay(3000).then(() => { client.close(); throw new Error('Native WebSocket did not open'); }),
+      ]);
+      return { client, balls };
+    }
+    await Promise.all(Array.from({ length: 25 }, () => watch(local.host)));
+    await Promise.all(Array.from({ length: 25 }, () => watch(remote.host)));
+    await until(() => clients.every(({ balls }) => balls[0] === 1));
+
+    const started = Date.now();
+    await persistDelivery(input, 'fanout-live');
+    await until(() => clients.every(({ balls }) => balls[1] === 2), 1000);
+    assert(Date.now() - started < 1000, 'live fan-out exceeded one second');
+    for (const { balls } of clients) assert.deepEqual(balls, [1, 2]);
+
+    const disconnected = clients.shift()!;
+    disconnected.client.close();
+    await persistDelivery(input, 'fanout-missed');
+    const resumed = await watch(local.host, 1);
+    await until(() => resumed.balls[0] === 2 && resumed.balls[1] === 3);
+    const resumedAt = Date.now();
+    await persistDelivery(input, 'fanout-after-replay');
+    await until(() => clients.every(({ balls }) => balls.at(-1) === 4), 1000);
+    assert(Date.now() - resumedAt < 1000, 'post-reconnect live fan-out exceeded one second');
+    for (const { balls } of clients.slice(0, -1)) assert.deepEqual(balls, [1, 2, 3, 4]);
+    assert.deepEqual(resumed.balls, [2, 3, 4]);
   });
 
 test('committed balls reach both fans in order, excluding retries and other rooms',
@@ -847,7 +896,7 @@ test('only the database supplies the socket identity and current role', { timeou
 
 test('Bearer header authenticates on the Engine.IO polling handshake', async t => {
   const { host, io } = await setup(t);
-  const url = 'http://' + host + '/ws/?EIO=4&transport=polling';
+  const url = 'http://' + host + '/ws-io/?EIO=4&transport=polling';
   const headers = { Authorization: 'Bearer ' + fan.token };
   const open = await (await fetch(url, { headers })).text();
   const session = url + '&sid=' + JSON.parse(open.slice(1)).sid;
@@ -947,7 +996,7 @@ test('oversized messages are dropped before room processing', { timeout: 5000 },
 test('connection limit uses the peer address even with changing forwarded headers',
   { timeout: 10000 }, async t => {
     const { host } = await setup(t);
-    const url = 'http://' + host + '/ws/?EIO=4&transport=polling';
+    const url = 'http://' + host + '/ws-io/?EIO=4&transport=polling';
     for (let i = 0; i < 60; i++) {
       const opened = await fetch(url);
       assert.equal(opened.status, 200);
@@ -960,7 +1009,7 @@ test('connection limit uses the peer address even with changing forwarded header
 
 test('a polling client that stops reading cannot buffer unlimited updates', { timeout: 5000 }, async t => {
   const { host, io } = await setup(t);
-  const url = 'http://' + host + '/ws/?EIO=4&transport=polling';
+  const url = 'http://' + host + '/ws-io/?EIO=4&transport=polling';
   const open = await (await fetch(url)).text();
   const session = url + '&sid=' + JSON.parse(open.slice(1)).sid;
   await fetch(session, { method: 'POST', body: '40' + JSON.stringify({ token: fan.token }) });
@@ -1020,11 +1069,76 @@ test('shutdown disconnects active sockets and closes the shared listener', { tim
   assert.equal(io.sockets.sockets.size, 0);
 });
 
-test('only /ws handles the handshake and rejects disallowed browser origins', async t => {
+test('Socket.IO uses /ws-io while /ws is reserved for native WebSockets', async t => {
   const { host } = await setup(t);
   const base = 'http://' + host;
   const query = '/?EIO=4&transport=polling';
   assert.equal((await fetch(base + '/socket.io' + query)).status, 404);
-  const denied = await fetch(base + '/ws' + query, { headers: { Origin: 'https://blocked.invalid' } });
+  const denied = await fetch(base + '/ws-io' + query, { headers: { Origin: 'https://blocked.invalid' } });
   assert.equal(denied.status, 403);
+});
+
+test('Demo counts authenticated tabs across servers and resumes the same sequence without Redis', async t => {
+  const a = await setup(t);
+  const b = await setup(t);
+  const config = { always: false, idleMs: 350, intervalMs: 700 };
+  const first = startSimulator(a.io, config);
+  const second = startSimulator(b.io, config);
+  t.after(async () => { await Promise.all([first.stop(), second.stop()]); });
+  const jobs = mongoose.connection.db!.collection('match_simulations');
+  async function waitCount(expected: number) {
+    for (let i = 0; i < 120; i++) {
+      const row = await jobs.findOne({ demo: true });
+      if (row && (row.viewers ?? []).reduce((n: number, v: { count: number }) => n + v.count, 0) === expected) return row;
+      await delay(30);
+    }
+    assert.fail('Demo viewer count did not reach ' + expected);
+  }
+  const job = await waitCount(0);
+  const matchId = job._id;
+  const count = () => Delivery.countDocuments({ matchId });
+  const initial = await count();
+  await delay(750);
+  assert.equal(await count(), initial);
+  const one = await resumeFeed(a.host, 'demo', initial);
+  const tab = await resumeFeed(a.host, String(matchId), initial);
+  const remote = await resumeFeed(b.host, 'demo', initial);
+  assert.equal((await waitCount(3)).viewers.length, 2);
+  one.client.close();
+  tab.client.close();
+  await waitCount(1);
+  await delay(1100);
+  assert(await count() >= initial + 2);
+  remote.client.close();
+  await waitCount(0);
+  const returning = await resumeFeed(b.host, 'demo', 0);
+  await waitCount(1);
+  await until(() => returning.balls.length > returning.completed.seq);
+  returning.client.close();
+  await waitCount(0);
+  await delay(450);
+  const paused = await count();
+  const score = await Innings.findOne({ matchId }).lean();
+  await delay(850);
+  assert.equal(await count(), paused);
+  assert.deepEqual(await Innings.findOne({ matchId }).lean(), score);
+  await first.stop();
+  await second.stop();
+  const restarted = startSimulator(a.io, config);
+  t.after(() => restarted.stop());
+  await delay(200);
+  assert.equal(await count(), paused);
+  const next = await resumeFeed(a.host, 'demo', paused);
+  await until(() => next.balls.length > 0);
+  assert.equal(next.balls[0].seq, paused + 1);
+  assert.equal(next.balls[0].matchId, String(matchId));
+  await controlSimulation(matchId, 'pause');
+  next.client.close();
+  await waitCount(0);
+  const manual = await resumeFeed(a.host, 'demo', paused + 1);
+  await waitCount(1);
+  await delay(850);
+  assert.equal(await count(), paused + 1);
+  assert.equal(await simulatorState(matchId), 'paused');
+  manual.client.close();
 });

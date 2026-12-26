@@ -7,10 +7,11 @@ import { summary } from '../controllers/summaryController.ts';
 import { chatHistory, sendMessage } from '../controllers/chatController.ts';
 import { authorize } from '../middleware/authorize.ts';
 import { leaderboard, ownPrediction, submitPrediction } from '../controllers/predictionController.ts';
-import { editMatch, overview, simulationStatus } from '../controllers/matchController.ts';
+import { demoMatches, editMatch, overview, simulationStatus } from '../controllers/matchController.ts';
 
 const router = Router();
 router.get('/', listMatches);
+router.get('/demo/recent', demoMatches);
 router.post('/:id/ask', authenticate, ask);
 router.get('/:id/chat', chatHistory);
 router.post('/:id/chat', authenticate, authorize('fan'), sendMessage);

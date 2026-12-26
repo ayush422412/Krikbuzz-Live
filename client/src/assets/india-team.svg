@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 144" fill="none">
+  <path d="M64 5 117 22v47c0 31-22 55-53 68C33 124 11 100 11 69V22L64 5Z" fill="#f7f7f3" stroke="#163b7a" stroke-width="7"/>
+  <path d="M18 27 64 12v36H18V27Z" fill="#f28c28"/>
+  <path d="M64 12 110 27v21H64V12Z" fill="#fff"/>
+  <path d="M18 48h46v36L29 96c-7-8-11-17-11-27V48Z" fill="#fff"/>
+  <path d="M64 48h46v21c0 10-4 19-11 27L64 84V48Z" fill="#fff"/>
+  <path d="m18 84 46-17v61C42 117 27 102 18 84Z" fill="#13804b"/>
+  <path d="m110 84-46-17v61c22-11 37-26 46-44Z" fill="#13804b"/>
+  <circle cx="64" cy="66" r="17" fill="#1555a0"/>
+  <circle cx="64" cy="66" r="13" stroke="#fff" stroke-width="2"/>
+  <path d="M64 52v28m-14-14h28M54 56l20 20m0-20L54 76" stroke="#fff" stroke-width="1.5"/>
+  <path d="m64 10 6 8-6-3-6 3 6-8Z" fill="#ffd579"/>
+  <text x="64" y="110" fill="#fff" font-family="Arial,sans-serif" font-size="13" font-weight="800" letter-spacing="1.6" text-anchor="middle">IND</text>
+</svg>

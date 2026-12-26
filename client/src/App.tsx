@@ -6,6 +6,7 @@ import { matchApi } from './services/matchApi';
 import type { AppDispatch, RootState } from './app/store';
 import AppLayout from './layouts/AppLayout';
 import { Home, Matches, Leaderboard, MatchCentre } from './pages/MatchCentre';
+import Demo from './pages/Demo';
 import { useCurrentUserQuery } from './features/auth/authApi';
 import { logout, setUser } from './features/auth/authSlice';
 import AuthPage from './pages/AuthPage';
@@ -89,8 +90,11 @@ function OnlineApp() {
       <Routes>
         <Route element={<ProtectedRoute roles={['fan', 'admin']} />}>
           <Route element={<AppLayout />}>
-            <Route index element={<Home />} />
+            <Route element={<ProtectedRoute roles={['fan']} />}>
+              <Route index element={<Home />} />
+            </Route>
             <Route path="matches" element={<Matches />} />
+            <Route path="demo" element={<Demo />} />
             <Route path="matches/:id" element={<MatchCentre />} />
             <Route path="leaderboard" element={<Leaderboard />} />
             <Route element={<ProtectedRoute roles={['admin']} />}>

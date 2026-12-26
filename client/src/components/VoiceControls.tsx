@@ -118,15 +118,15 @@ export default function VoiceControls({ answer, fill }: { answer?: string; fill:
     }
   }
 
-  const style = 'min-h-11 rounded-xl border px-3 font-semibold disabled:opacity-50';
+  const style = 'glass-secondary-btn';
   return (
-    <div className="flex flex-wrap items-center gap-2 text-sm">
+    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-300/80">
       {Recognizer ? <button type="button" className={style} onClick={listen} disabled={speaking}>
-        {listening ? 'Cancel listening' : 'Use microphone'}
+        {listening ? 'Cancel listening' : '🎙 Use microphone'}
       </button> : <span>Voice input unavailable. Type your question above.</span>}
       {answer && (synthesis && typeof SpeechSynthesisUtterance !== 'undefined'
         ? <button type="button" className={style} onClick={speak} disabled={listening}>
-          {speaking ? 'Stop speaking' : 'Speak answer'}
+          {speaking ? 'Stop speaking' : '🔊 Speak answer'}
         </button> : <span>Speech playback unavailable.</span>)}
       <span role="status">{listening ? 'Listening…' : notice}</span>
     </div>

@@ -6,8 +6,8 @@ function draft(team?: Team): Squad {
   return { name: '', code: '', ...team, players: team?.players ?? [] };
 }
 
-export default function MatchEditor({ match, saved, failure }: {
-  match?: Match; saved: (id: string) => void; failure: (error: unknown) => void;
+export default function MatchEditor({ match, saved, failure, cancel }: {
+  match?: Match; saved: (id: string) => void; failure: (error: unknown) => void; cancel?: () => void;
 }) {
   const [a, setA] = useState(() => draft(match?.teamA));
   const [b, setB] = useState(() => draft(match?.teamB));
@@ -66,20 +66,25 @@ export default function MatchEditor({ match, saved, failure }: {
   }
 
   return (
-    <form onSubmit={submit} className="mt-5 text-sm font-semibold">
+    <form onSubmit={submit} className="mt-5 text-xs font-semibold text-slate-200 sm:text-sm">
       <fieldset disabled={busy} className="grid min-w-0 gap-4 md:grid-cols-2">
-        <label>Match title<input className={field} name="title" defaultValue={match?.title} required maxLength={200} /></label>
-        <label>Venue<input className={field} name="venue" defaultValue={match?.venue} required maxLength={200} /></label>
-        <label>Format<select className={field} name="format" disabled={locked} defaultValue={match?.format}>
+        <label className="space-y-1.5"><span>Match title</span><input className={field} name="title" defaultValue={match?.title} required maxLength={200} /></label>
+        <label className="space-y-1.5"><span>Venue</span><input className={field} name="venue" defaultValue={match?.venue} required maxLength={200} /></label>
+        <label className="space-y-1.5"><span>Format</span><select className={field} name="format" disabled={locked} defaultValue={match?.format}>
           <option>T20</option><option>ODI</option><option>TEST</option>
         </select></label>
-        <label className="min-w-0">Start time (local)<input className={field} name="startTime" step="1" type="datetime-local" defaultValue={local} required /></label>
-        <p className="md:col-span-2">{locked ? 'Format and batting order are locked once play starts.' :
+        <label className="min-w-0 space-y-1.5"><span>Start time (local)</span><input className={field} name="startTime" step="1" type="datetime-local" defaultValue={local} required /></label>
+        <p className="text-xs font-normal text-slate-300/80 md:col-span-2">{locked ? 'Format and batting order are locked once play starts.' :
           'Matches start as upcoming. Add players in batting order. The simulator fills empty slots.'} Optional photos accept JPEG, PNG or WebP up to 2 MB.</p>
         <SquadEditor side="1" team={a} change={setA} locked={locked} />
         <SquadEditor side="2" team={b} change={setB} locked={locked} />
-        <button className={button}>{busy ? 'Saving…' : match ? 'Save changes' : 'Create match'}</button>
-        {error && <p role="alert">{error}</p>}
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 md:col-span-2">
+          {cancel ? (
+            <button type="button" className="glass-secondary-btn px-5" onClick={cancel}>Cancel</button>
+          ) : <span />}
+          <button className={button}>{busy ? 'Saving…' : match ? 'Save changes' : 'Create match'}</button>
+        </div>
+        {error && <p role="alert" className="text-xs text-rose-200 md:col-span-2">{error}</p>}
       </fieldset>
     </form>
   );

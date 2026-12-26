@@ -95,15 +95,41 @@ export default function AppStatus() {
     }
   }
 
+  if (online && !install && !update && !notice) {
+    return <span role="status" className="sr-only">Online</span>;
+  }
+
   return (
-    <aside aria-label="Application status" className="bg-[#073c36] text-white">
-      <div className="page-width flex flex-wrap items-center justify-end gap-x-4 py-1 text-xs">
-        <span role="status">{online ? 'Online' : 'Offline · Live updates paused'} {notice}</span>
-        {online && install && <button type="button" className="min-h-10 font-bold underline"
-          onClick={promptInstall}>Install Krikbuzz</button>}
-        {online && update && <button type="button" className="min-h-10 font-bold underline"
-          onClick={() => update.postMessage('activate-update')}>Update available · Reload</button>}
-      </div>
+    <aside
+      aria-label="Application status"
+      className="fixed right-4 bottom-4 z-50 flex flex-wrap items-center gap-2 rounded-full border border-white/15 bg-[#0f1d24]/85 px-3.5 py-2 text-xs text-white shadow-xl backdrop-blur-md"
+    >
+      <span role="status" className="inline-flex items-center gap-2">
+        <span
+          aria-hidden="true"
+          className={'size-2 rounded-full ' + (online ? 'bg-[#a7ea52]' : 'bg-amber-400')}
+        />
+        {online ? 'Online' : 'Offline · Live updates paused'}
+        {notice && <span>· {notice}</span>}
+      </span>
+      {online && install && (
+        <button
+          type="button"
+          className="rounded-full bg-[#c4f86b] px-3 py-1 font-bold text-[#102116] transition hover:bg-[#d5ff85]"
+          onClick={promptInstall}
+        >
+          Install Krikbuzz
+        </button>
+      )}
+      {online && update && (
+        <button
+          type="button"
+          className="rounded-full bg-white/15 px-3 py-1 font-bold text-[#c4f86b] underline underline-offset-2 hover:bg-white/25"
+          onClick={() => update.postMessage('activate-update')}
+        >
+          Update · Reload
+        </button>
+      )}
     </aside>
   );
 }

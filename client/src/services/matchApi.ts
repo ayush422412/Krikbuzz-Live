@@ -54,6 +54,7 @@ export interface Delivery {
   ballInOver: number;
   isLegalDelivery: boolean;
   batsman: string;
+  nonStriker?: string;
   bowler: string;
   runs: number;
   totalRuns: number;
@@ -89,6 +90,11 @@ interface MatchPage {
 
 export const matchApi = baseApi.enhanceEndpoints({ addTagTypes: ['Matches', 'Scoreboard'] }).injectEndpoints({
   endpoints: build => ({
+    demoMatches: build.query<{ matches: Match[] }, void>({
+      query: () => 'matches/demo/recent',
+      providesTags: result => result?.matches.map(match => ({ type: 'Matches' as const, id: match._id })) ?? [],
+      keepUnusedDataFor: 0,
+    }),
     createMatch: build.mutation<Omit<Match, 'innings'>, MatchInput>({
       query: body => ({ url: 'matches', method: 'POST', body }),
       invalidatesTags: result => result ? ['Matches'] : [],

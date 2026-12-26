@@ -5,6 +5,10 @@ import { getBallHistory } from '../services/deliveryService.ts';
 import { getScoreboard } from '../services/scoreboardService.ts';
 import { getCommentary } from '../services/commentaryService.ts';
 
+export async function demoMatches(_req: Request, res: Response) {
+  res.json(await matches.demoMatches());
+}
+
 export async function commentary(req: Request<{ id: string }>, res: Response) {
   const page = await getCommentary(req.params.id, req.query);
   if (!page) return res.status(404).json({ error: 'Match not found.' });

@@ -3,53 +3,56 @@ import { setTimeout as delay } from 'node:timers/promises';
 import Delivery from '../models/Delivery.ts';
 import Innings from '../models/Innings.ts';
 import Match from '../models/Match.ts';
-import { latestDemo } from '../repositories/matchRepository.ts';
-import { ensureDemoMatch } from '../services/matchService.ts';
+import { transaction } from '../repositories/deliveryRepository.ts';
+import { liveDemo, pruneDemoHistory } from './demo.ts';
 import { logger } from '../utils/logger.ts';
-import { claimDueMatch, deferTick, releaseOwnership, scheduleMatch } from './coordination.ts';
+import { claimDueMatch, deferTick, nextDelay, releaseOwnership, scheduleMatch, scheduler } from './coordination.ts';
+import type { LiveServer } from '../sockets/index.ts';
+import { demoConfig, type DemoConfig } from './demoConfig.ts';
+import { trackViewers } from './viewers.ts';
 import { runTick } from './tick.ts';
 
-async function prepareDemo() {
+async function prepareDemo(config: DemoConfig) {
   await Promise.all([Match.init(), Innings.init(), Delivery.init()]);
-  const latest = await latestDemo();
-  if (latest && latest.status !== 'COMPLETED') {
-    await scheduleMatch(latest._id);
-    return;
-  }
-  // All workers derive the same successor, even after a crash between insert and scheduling.
-  const round = !latest ? 1 : latest.publicId === 'demo' ? 2 : Number(latest.publicId.slice(5)) + 1;
-  const title = 'Mumbai Mariners vs Delhi Falcons';
-  const demo = await ensureDemoMatch({
-    title: round === 1 ? title : title + ' · Match ' + round,
-    teamA: { name: 'Mumbai Mariners', code: 'MUM' },
-    teamB: { name: 'Delhi Falcons', code: 'DEL' },
-    format: 'T20', venue: 'Mumbai', startTime: new Date().toISOString(),
-  }, round);
-  if (demo.status !== 'COMPLETED') await scheduleMatch(demo._id);
+  await transaction(async session => {
+    const id = await liveDemo(session);
+    await scheduleMatch(id, config, session);
+  });
+  await pruneDemoHistory();
 }
 
-export function startSimulator() {
+export function startSimulator(io?: LiveServer, config = demoConfig()) {
   const owner = randomUUID();
+  const viewers = io && !config.always ? trackViewers(io, owner, config.idleMs) : undefined;
   const controller = new AbortController();
   const { signal } = controller;
+  let sleeping: AbortController | undefined;
+  let notified = false;
+  function wake() {
+    notified = true;
+    sleeping?.abort();
+  }
+  scheduler.on('wake', wake);
 
   async function loop() {
     let nextDemoCheck = 0;
     let retryMs = 250;
     while (!signal.aborted) {
-      let waitMs = 200;
+      notified = false;
+      let waitMs = 0;
       try {
         if (Date.now() >= nextDemoCheck) {
-          await prepareDemo();
+          await prepareDemo(config);
+          viewers?.refresh();
           // Recover if the worker that finished a match stopped before rollover.
-          nextDemoCheck = Date.now() + 15000;
+          nextDemoCheck = Date.now() + 60000;
         }
         if (signal.aborted) break;
         const lease = await claimDueMatch(undefined, owner);
         if (signal.aborted) break;
         if (lease) {
           try {
-            if (await runTick(lease) === 'completed') {
+            if (await runTick(lease, config) === 'completed') {
               nextDemoCheck = 0;
               logger.info({ matchId: lease._id }, 'Match simulation finished');
             }
@@ -59,8 +62,8 @@ export function startSimulator() {
             logger.warn({ matchId: lease._id, type: error instanceof Error ? error.name : 'Unknown' },
               'Simulation tick deferred');
           }
-          waitMs = 0;
         }
+        if (nextDemoCheck !== 0) waitMs = await nextDelay(owner);
         retryMs = 250;
       } catch (error) {
         logger.warn({ type: error instanceof Error ? error.name : 'Unknown', retryMs },
@@ -68,13 +71,18 @@ export function startSimulator() {
         waitMs = retryMs;
         retryMs = Math.min(5000, retryMs * 2);
       }
-      await delay(waitMs, undefined, { signal }).catch(error => {
-        if (!signal.aborted) throw error;
+      if (!waitMs || notified || signal.aborted) continue;
+      sleeping = new AbortController();
+      await delay(waitMs, undefined, { signal: sleeping.signal }).catch(error => {
+        if (error.name !== 'AbortError') throw error;
       });
+      sleeping = undefined;
     }
   }
 
   const done = loop().finally(async () => {
+    scheduler.off('wake', wake);
+    await viewers?.stop();
     try {
       await releaseOwnership(owner);
     } catch {
@@ -85,6 +93,7 @@ export function startSimulator() {
     done,
     stop() {
       controller.abort();
+      wake();
       return done;
     },
   };

@@ -1,6 +1,6 @@
-import { useImperativeHandle, useState, type Ref } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { aiApi } from '../services/aiApi';
-import { addLines, type Commentary } from '../services/matchAI';
+import type { Commentary } from '../services/matchAI';
 import type { Delivery, Extras } from '../services/matchApi';
 
 const pageSize = 12;
@@ -12,39 +12,37 @@ function describeExtras(extras: Extras) {
   }).filter(([, runs]) => runs > 0).map(([label, runs]) => label + ' ' + runs).join(' · ');
 }
 
-function DeliveryRow({ ball, latest, line }: { ball: Delivery; latest: boolean; line?: Commentary }) {
+function DeliveryRow({ ball, latest }: { ball: Delivery; latest: boolean }) {
   const extras = describeExtras(ball.extras);
   const boundary = ball.runs === 4 || ball.runs === 6;
-  const colour = ball.wicket ? 'bg-rose-100 text-rose-900'
-    : boundary ? 'bg-emerald-100 text-emerald-900'
-    : extras ? 'bg-amber-100 text-amber-900'
-    : 'bg-slate-100 text-slate-800';
+  const colour = ball.wicket
+    ? 'border border-rose-400/40 bg-rose-500/20 text-rose-200'
+    : boundary
+      ? 'border border-emerald-400/40 bg-emerald-500/25 text-emerald-200'
+      : extras
+        ? 'border border-amber-400/40 bg-amber-500/20 text-amber-200'
+        : 'border border-white/15 bg-white/10 text-slate-200';
 
   return (
-    <li className="grid gap-2 py-4 sm:grid-cols-[9rem_1fr] sm:gap-5">
+    <li className="relative space-y-1.5 py-3.5 pr-24 text-xs">
       <div className="text-sm tabular-nums">
-        <p className="font-semibold">Over {ball.over} · Ball {ball.ballInOver}</p>
-        <p className="text-xs text-slate-600 dark:text-slate-300">
+        <p className="font-bold text-white">Over {ball.over} · Ball {ball.ballInOver}</p>
+        <p className="sr-only">
           #{ball.seq}{latest && ' · Latest'}
         </p>
       </div>
-      <div>
-        <p className="font-semibold">{ball.bowler} to {ball.batsman}</p>
-        {line && line.matchId === ball.matchId && line.deliverySeq === ball.seq && (
-          <p className="mt-2 text-sm leading-relaxed wrap-anywhere">
-            <strong className="text-emerald-800 dark:text-lime-300">AI commentary · </strong>{line.text}
-          </p>
-        )}
-        <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
-          <span className={'rounded-lg px-2 py-1 font-bold ' + colour}>
+      <div className="space-y-1">
+        <p className="font-medium text-slate-300/90">{ball.bowler} to {ball.batsman}</p>
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className={'absolute top-3.5 right-0 max-w-22 rounded-full px-2.5 py-1 text-center text-[11px] font-bold ' + colour}>
             {ball.wicket && 'Wicket · '}
             {!ball.wicket && !ball.totalRuns ? 'Dot ball' : ball.totalRuns + (ball.totalRuns === 1 ? ' run' : ' runs')}
           </span>
-          {boundary && <strong>{ball.runs === 6 ? 'Six' : 'Four'}</strong>}
-          {extras && <span className="rounded-lg bg-amber-100 px-2 py-1 text-amber-900">{extras}</span>}
+          {boundary && <strong className="text-[#34d399]">{ball.runs === 6 ? 'Six' : 'Four'}</strong>}
+          {extras && <span className="rounded-lg bg-amber-500/20 px-2 py-0.5 text-amber-200">{extras}</span>}
         </div>
         {ball.wicket && (
-          <p className="mt-2 text-sm font-semibold text-rose-800 dark:text-rose-300">
+          <p className="mt-1.5 text-xs font-bold tracking-wide text-rose-300 uppercase">
             {ball.dismissedPlayer} · {ball.dismissalType?.replaceAll('_', ' ')}
           </p>
         )}
@@ -53,34 +51,71 @@ function DeliveryRow({ ball, latest, line }: { ball: Delivery; latest: boolean; 
   );
 }
 
-export default function BallFeed({ balls, failed, id, ref }: {
-  balls?: Delivery[]; failed: boolean; id?: string; ref: Ref<(line: Commentary) => void>;
+export default function BallFeed({ balls, failed, id, ref, audioEnabled = false }: {
+  balls?: Delivery[]; failed: boolean; id?: string; ref: Ref<(line: Commentary) => void>; audioEnabled?: boolean;
 }) {
   const history = aiApi.useCommentaryQuery(id ?? '', { skip: !id, refetchOnMountOrArgChange: true });
-  // Keep live arrivals visible even while the initial paginated read is in flight.
-  const [live, setLive] = useState<Record<number, Commentary>>({});
+  const speech = typeof window !== 'undefined' ? window.speechSynthesis : undefined;
+  const received = useRef(new Set<number>());
+  const pendingSpeech = useRef<{ seq: number; text: string } | null>(null);
+  const newestSpeechSeq = useRef(0);
+  const speaking = useRef(false);
   useImperativeHandle(ref, () => line => {
-    if (id && line.matchId === id) setLive(old => old[line.deliverySeq] ? old : addLines(id, { ...old }, [line]));
-  }, [id]);
+    if (!id || line.matchId !== id || received.current.has(line.deliverySeq)) return;
+    received.current.add(line.deliverySeq);
+    if (!audioEnabled || !speech || typeof SpeechSynthesisUtterance === 'undefined'
+      || line.deliverySeq <= newestSpeechSeq.current) return;
+    newestSpeechSeq.current = line.deliverySeq;
+    const speak = (text: string) => {
+      speaking.current = true;
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = 'en-IN';
+      utterance.rate = 1.15;
+      const voice = speech.getVoices().find(item => item.lang.toLowerCase() === 'en-in');
+      if (voice) utterance.voice = voice;
+      utterance.onend = utterance.onerror = () => {
+        speaking.current = false;
+        const next = pendingSpeech.current;
+        pendingSpeech.current = null;
+        if (next && audioEnabled) speak(next.text);
+      };
+      speech.speak(utterance);
+    };
+    if (speaking.current) pendingSpeech.current = { seq: line.deliverySeq, text: line.text };
+    else speak(line.text);
+  }, [id, audioEnabled, speech]);
+  useEffect(() => {
+    if (audioEnabled) {
+      newestSpeechSeq.current = balls?.at(-1)?.seq ?? 0;
+    } else {
+      pendingSpeech.current = null;
+      speaking.current = false;
+      speech?.cancel();
+    }
+  }, [audioEnabled, speech]);
+  useEffect(() => () => speech?.cancel(), [speech]);
   const [limit, setLimit] = useState(pageSize);
   return (
-    <section className="panel" aria-labelledby="feed-title">
-      <h2 id="feed-title" className="text-lg font-bold">Ball by ball</h2>
-      {history.isLoading && <p role="status">Loading commentary…</p>}
-      {history.isError && <button className="min-h-11 underline" onClick={() => history.refetch()}>Retry commentary</button>}
-      {failed && <p role="alert">Couldn’t update delivery history. Use Retry above.</p>}
-      {!failed && !balls?.length && <p role="status">{balls ? 'No deliveries yet.' : 'Loading deliveries…'}</p>}
+    <section className="glass-panel space-y-3.5" aria-labelledby="feed-title">
+      <h2 id="feed-title" className="text-base font-extrabold tracking-tight text-white">Ball-by-ball feed</h2>
+      {history.isLoading && <p role="status" className="text-xs text-slate-300">Loading commentary…</p>}
+      {history.isError && <button className="glass-secondary-btn" onClick={() => history.refetch()}>Retry commentary</button>}
+      {failed && <p role="alert" className="text-xs text-rose-200">Couldn’t update delivery history. Use Retry above.</p>}
+      {!failed && !balls?.length && <p role="status" className="text-xs text-slate-300/80">{balls ? 'No deliveries yet.' : 'Loading deliveries…'}</p>}
       {balls && (
-        <ol className="divide-y divide-slate-200 dark:divide-slate-700">
+        <ol className="glass-scroll max-h-[27rem] divide-y divide-white/10 overflow-y-auto overscroll-contain pr-1.5">
           {balls.slice(-limit).reverse().map((ball, index) => (
-            <DeliveryRow key={ball.seq} ball={ball} latest={index === 0}
-              line={live[ball.seq] ?? history.currentData?.[ball.seq]} />
+            <DeliveryRow key={ball.seq} ball={ball} latest={index === 0} />
           ))}
         </ol>
       )}
       {balls && balls.length > limit && (
-        <button className="min-h-11 rounded-xl border border-slate-400 px-4 font-semibold"
-          onClick={() => setLimit(count => count + pageSize)}>Show older deliveries</button>
+        <button
+          className="glass-secondary-btn w-full"
+          onClick={() => setLimit(count => count + pageSize)}
+        >
+          Show older deliveries
+        </button>
       )}
     </section>
   );

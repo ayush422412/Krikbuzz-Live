@@ -49,7 +49,7 @@ export function publicBoard({ match: m, innings: i, recentDeliveries }: Scoreboa
       striker: i.striker ? text(i.striker) : null, nonStriker: i.nonStriker ? text(i.nonStriker) : null,
       bowler: i.bowler ? text(i.bowler) : null,
     },
-    recentDeliveries: recentDeliveries.slice(-6).filter(b => b.matchId === m._id && b.inningsId === i?._id).map(b => ({
+    recentDeliveries: recentDeliveries.slice(-18).filter(b => b.matchId === m._id && b.inningsId === i?._id).map(b => ({
       matchId: text(b.matchId), inningsId: text(b.inningsId), seq: number(b.seq), over: number(b.over),
       ballInOver: number(b.ballInOver), isLegalDelivery: !!b.isLegalDelivery, batsman: text(b.batsman),
       bowler: text(b.bowler), runs: number(b.runs), totalRuns: number(b.totalRuns), wicket: !!b.wicket,

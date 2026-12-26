@@ -21,6 +21,7 @@ const io = new Server(vite.httpServer!, { path: '/ws' });
 let connections = 0;
 let ready = false;
 let attempts = 0;
+let questions = 0;
 let finish: (message: string) => void;
 const line = (deliverySeq: number) => ({ matchId: 'demo', innings: 1, deliverySeq, text: 'Call ' + deliverySeq });
 io.on('connection', socket => {
@@ -68,6 +69,7 @@ async function handle(req: Connect.IncomingMessage, res: import('node:http').Ser
   if (url.endsWith('/summary')) return res.end(JSON.stringify(ready
     ? { status: 'completed', summary: 'Overview', highlights: ['One', 'Two', 'Three'] } : { status: 'pending' }));
   if (url.endsWith('/ask')) {
+    questions++;
     let body = '';
     for await (const chunk of req) body += chunk;
     return res.end(JSON.stringify({ answer: JSON.parse(body).question === 'Where is the match being played?' ? 'Ground' : 'Unexpected' }));
@@ -79,6 +81,7 @@ try {
   for (const width of [360, 1280]) {
     connections = 0;
     attempts = 0;
+    questions = 0;
     ready = false;
     const profile = await mkdtemp(join(tmpdir(), 'krikbuzz-ai-'));
     const result = new Promise<string>(resolve => { finish = resolve; });
@@ -89,6 +92,7 @@ try {
     try {
       assert.equal(await result, 'pass');
       assert.equal(connections, 2);
+      assert.equal(questions, 2);
       console.log('AI browser checks passed at width', width);
     } finally {
       clearTimeout(timer);

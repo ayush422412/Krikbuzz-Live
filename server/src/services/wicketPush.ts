@@ -99,7 +99,7 @@ export async function startWicketPush(send: Send = sendNotification) {
       .finally(() => { active = undefined; });
   }
   deliveryEvents.on('committed', wake);
-  const timer = setInterval(wake, 3000);
+  const timer = setInterval(wake, 30000);
   wake();
   return {
     async stop() {

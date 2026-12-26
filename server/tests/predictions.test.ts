@@ -18,6 +18,7 @@ import { persistDelivery } from '../src/services/deliveryService.ts';
 import { connectTestDatabase } from './database.ts';
 import { connectRedis, redisClient } from '../src/config/redis.ts';
 import { cachedRankings } from '../src/services/leaderboardCache.ts';
+import { pruneDemoHistory } from '../src/simulator/demo.ts';
 
 const dbName = 'predictions_test_' + randomUUID();
 const pick = { innings: 1, over: 2, bucket: '6-10' } as const;
@@ -103,6 +104,9 @@ test('shared demo and normal matches reject duplicate aliases and keep separate 
   const results = await Promise.all([post(normal.match.publicId), post(normal.match.id)]);
   assert.deepEqual(results.map(r => r.status).sort(), [201, 409]);
   assert.deepEqual((await rankings('demo')).leaderboard, []);
+  const global = new URL('/api/leaderboard', base);
+  assert.deepEqual((await (await fetch(global)).json()).leaderboard, []);
+  assert.equal((await fetch(global + '?page=0')).status, 400);
   assert.equal((await post('demo', { ...pick, over: 1 })).status, 201);
   await dotOver(ball);
   const demo = await rankings('demo');
@@ -115,6 +119,31 @@ test('shared demo and normal matches reject duplicate aliases and keep separate 
   await dotOver(normal.ball);
   assert.equal((await rankings(normal.match.publicId)).leaderboard[0].points, 10);
   assert.deepEqual(await rankings('demo'), demo);
+  assert.deepEqual((await (await fetch(global)).json()).leaderboard, [{
+    ...demo.leaderboard[0], points: 13, predictionsScored: 2, exactPredictions: 1,
+  }]);
+});
+
+test('global points survive repeated Demo cleanup and ties span pages', async () => {
+  const other = await account('Challenger');
+  const retired = await fixture('demo-0000000001');
+  const second = await fixture('demo-0000000002');
+  const third = await fixture('demo-0000000003');
+  await Prediction.create([
+    { ...pick, userId: other.user.id, matchId: retired.match.id, status: 'scored', points: 10 },
+    { ...pick, userId: other.user.id, matchId: second.match.id, status: 'scored', points: 3 },
+  ]);
+  await Match.updateMany({ publicId: /^demo-/ }, { status: 'COMPLETED' });
+  const url = new URL('/api/leaderboard', base);
+  const before = await (await fetch(url)).json();
+  assert.deepEqual(before.leaderboard.map((row: {rank: number}) => row.rank), [1, 1]);
+  await pruneDemoHistory();
+  await pruneDemoHistory();
+  assert.equal(await Prediction.countDocuments({ matchId: retired.match.id }), 0);
+  assert.deepEqual(await (await fetch(url)).json(), before);
+  assert.deepEqual((await (await fetch(url + '?page=2&limit=1')).json()).leaderboard, before.leaderboard.slice(1));
+  assert.equal((await rankings(second.match.id)).leaderboard[0].points, 3);
+  assert.deepEqual((await rankings(third.match.id)).leaderboard, []);
 });
 
 test('leaderboard rejects unknown matches and invalid pagination', async () => {

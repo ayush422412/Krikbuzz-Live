@@ -8,6 +8,12 @@ export async function ownPrediction(req: Request<{ id: string }>, res: Response)
   res.set('Cache-Control', 'no-store').json(result);
 }
 
+export async function globalLeaderboard(req: Request, res: Response) {
+  const result = await predictions.globalLeaderboard(req.query);
+  if (!result) return res.status(400).json({ error: 'Invalid leaderboard pagination.' });
+  res.json(result);
+}
+
 export async function leaderboard(req: Request<{ id: string }>, res: Response) {
   const result = await predictions.leaderboard(req.params.id, req.query);
   if (!result) return res.status(404).json({ error: 'Match not found.' });

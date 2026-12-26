@@ -30,7 +30,7 @@ async function until(check: () => boolean | Promise<boolean>) {
 }
 
 async function watch(host: string, matchId: string, token: string) {
-  const client = new WebSocket('ws://' + host + '/ws/?EIO=4&transport=websocket&matchId=' + matchId + '&since=0');
+  const client = new WebSocket('ws://' + host + '/ws-io/?EIO=4&transport=websocket&matchId=' + matchId + '&since=0');
   await once(client, 'message');
   const balls: number[] = [];
   const summaries: unknown[] = [];
@@ -51,10 +51,11 @@ async function watch(host: string, matchId: string, token: string) {
   return { client, balls, updates, summaries };
 }
 
-test('shared Demo AI survives retries and worker restart across two fan sessions without delaying balls',
+test('Gemini commentary is grounded per ball, stays off the live path and survives worker retries',
   { skip: !process.env.REDIS_URL, timeout: 45000 }, async t => {
     const db = 'commentary_test_' + randomUUID();
     process.env.OPENAI_API_KEY = 'test-only';
+    process.env.GEMINI_API_KEY = 'test-only';
     process.env.JWT_SECRET = randomUUID();
     process.env.JWT_EXPIRES_IN = '1h';
     await connectTestDatabase(db);
@@ -71,10 +72,7 @@ test('shared Demo AI survives retries and worker restart across two fan sessions
     await connection.connect();
     const queue = new Queue('commentary-' + db, { connection });
     let worker: Awaited<ReturnType<typeof startCommentary>>;
-    let release!: () => void;
-    const gate = new Promise<void>(resolve => { release = resolve; });
     t.after(async () => {
-      release();
       await worker?.stop();
       await Promise.all([io.close(), peer.close()]);
       await Promise.all([localAdapter.stop(), remoteAdapter.stop()]);
@@ -114,25 +112,38 @@ test('shared Demo AI survives retries and worker restart across two fan sessions
     const outside = await watch(remoteHost, other.id, fan.token);
     const http = globalThis.fetch;
     const read = (path: string) => http('http://' + host + '/api/matches/' + path);
-    const calls: string[] = [];
-    let reject = false;
     let summaries = 0;
+    let generatedComments = 0;
+    let exhausted = false;
+    let billingErrors = 0;
     t.mock.method(globalThis, 'fetch', async (url: string, options: RequestInit) => {
-      assert.equal(url, 'https://api.openai.com/v1/chat/completions');
-      if (JSON.parse(String(options.body)).response_format.json_schema.name === 'match_answer') {
-        return Response.json({ choices: [{ finish_reason: 'stop', message: { content: '{"fact":"score"}' } }] });
+      const body = JSON.parse(String(options.body));
+      const gemini = url.startsWith('https://generativelanguage.googleapis.com/');
+      if (!gemini) assert.equal(url, 'https://api.openai.com/v1/chat/completions');
+      const result = (value: unknown, status = 200) => gemini
+        ? Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(value) }] }, finishReason: 'STOP' }] }, { status })
+        : Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(value) } }] }, { status });
+      if (exhausted) {
+        billingErrors++;
+        return Response.json(gemini ? { error: { status: 'RESOURCE_EXHAUSTED', message: 'Quota exceeded' } }
+          : { error: { code: 'credit_balance_exhausted' } }, { status: 429 });
       }
-      if (JSON.parse(String(options.body)).response_format.json_schema.name === 'innings_summary') {
+      if (!gemini && body.response_format.json_schema.name === 'match_answer') {
+        return result({ fact: 'score' });
+      }
+      const summarySchema = gemini && body.generationConfig.responseJsonSchema.properties.overview;
+      if (summarySchema) {
         summaries++;
         if (summaries === 1) return new Response('', { status: 503 });
         const highlights = summaries === 2 ? ['rate', 'rate', 'extras'] : ['batting', 'rate', 'extras'];
-        const content = JSON.stringify({ overview: 0, highlights });
-        return Response.json({ choices: [{ finish_reason: 'stop', message: { content } }] });
+        return result({ overview: 0, highlights });
       }
-      calls.push(String(options.body));
-      await gate;
-      const line = { lead: '{bowler} to {batter}', outcome: reject || calls.length === 1 ? 'six and a wicket' : '2 runs off the bat' };
-      return Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(line) } }] });
+      const commentarySchema = gemini && body.generationConfig.responseJsonSchema.properties.commentary;
+      assert(commentarySchema, 'Expected a schema-constrained Gemini commentary request');
+      generatedComments++;
+      const input = body.contents[0].parts[0].text;
+      assert.doesNotMatch(input, /Alex|Lee|Viewer/);
+      return result({ commentary: '2 runs by {batter}' });
     });
     const listeners = deliveryEvents.listenerCount('committed');
     worker = await startCommentary(io);
@@ -143,20 +154,14 @@ test('shared Demo AI survives retries and worker restart across two fan sessions
     }), /rollback/);
     assert.equal(await Commentary.countDocuments(), 0);
     const receipt = await persistDelivery(ball, 'first');
-    await until(() => calls.length === 1 && a.balls.length === 1 && b.balls.length === 1);
+    await until(() => a.balls.length === 1 && b.balls.length === 1 && a.updates.length === 1 && b.updates.length === 1);
     assert.deepEqual(a.balls, [1]);
-    assert.equal(a.updates.length, 0);
-    assert.equal((await Commentary.findOne().orFail()).status, 'pending');
-    assert.equal((await queue.getJob(match.id + '-1'))?.id, match.id + '-1');
-    assert.equal(JSON.parse(JSON.parse(calls[0]).messages[1].content).batRuns, 2);
-    assert.doesNotMatch(calls[0], /Alex|Lee|Viewer/);
+    assert.equal((await Commentary.findOne().orFail()).status, 'completed');
     assert.deepEqual(await persistDelivery(ball, 'first'), receipt);
-    release();
-    await until(() => a.updates.length === 1 && b.updates.length === 1);
     const saved = await Commentary.findOne({ deliveryId: receipt.id }).orFail();
     assert.equal(saved.status, 'completed');
-    assert.equal(saved.text, 'Lee to Alex — 2 runs off the bat.');
-    assert.equal(calls.length, 2);
+    assert.equal(saved.text, '2 runs by Alex.');
+    assert.equal(generatedComments, 1);
     assert.deepEqual(a.updates, b.updates);
     assert.deepEqual(a.updates[0], {
       matchId: match.id, innings: 1, deliverySeq: 1, text: saved.text, timestamp: saved.updatedAt.toISOString(),
@@ -174,23 +179,20 @@ test('shared Demo AI survives retries and worker restart across two fan sessions
     await Commentary.updateOne({ deliverySeq: 2 }, { nextCheck: new Date(0) });
     worker = await startCommentary(io);
     await until(() => a.updates.length === 2 && b.updates.length === 2);
-    reject = true;
     await persistDelivery(ball, 'third');
-    await until(async () => !!await Commentary.exists({ deliverySeq: 3, status: 'failed' }));
-    assert.equal(calls.length, 6);
+    await until(async () => !!await Commentary.exists({ deliverySeq: 3, status: 'completed' }));
     assert.equal(await Commentary.countDocuments(), 3);
-    assert.deepEqual(a.updates.map(row => row.deliverySeq), [1, 2]);
+    assert.deepEqual(a.updates.map(row => row.deliverySeq), [1, 2, 3]);
     assert.deepEqual(b.updates, a.updates);
     assert.deepEqual(outside.updates, []);
     assert.deepEqual(await (await read('demo/commentary?limit=1')).json(), { commentary: [a.updates[0]], nextSince: 1 });
-    assert.deepEqual(await (await read(match.id + '/commentary?since=1')).json(), { commentary: [a.updates[1]], nextSince: null });
+    assert.deepEqual(await (await read(match.id + '/commentary?since=1')).json(), { commentary: a.updates.slice(1, 3), nextSince: null });
     assert.deepEqual(await (await read('other/commentary')).json(), { commentary: [], nextSince: null });
     assert.equal((await read('missing/commentary')).status, 404);
     assert.equal((await read('demo/commentary?limit=101')).status, 400);
     assert.equal((await read('demo/commentary?since=-1')).status, 400);
     await worker?.stop();
     worker = undefined;
-    reject = false;
     await persistDelivery(ball, 'fourth');
     await persistDelivery(ball, 'fifth');
     assert.equal(await InningsSummary.countDocuments(), 0);
@@ -199,6 +201,15 @@ test('shared Demo AI survives retries and worker restart across two fan sessions
     const path = 'demo/innings/1/summary';
     assert.equal((await (await read(path)).json()).status, 'pending');
     assert.equal(a.summaries.length, 0);
+    exhausted = true;
+    worker = await startCommentary(io);
+    await until(async () => billingErrors > 0 && !await queue.getJob('summary-' + match.id + '-1'));
+    await worker?.stop();
+    assert.equal((await InningsSummary.findOne().orFail()).status, 'pending');
+    assert.equal(a.summaries.length, 0);
+    exhausted = false;
+    await InningsSummary.updateMany({}, { nextCheck: new Date(0) });
+    await Commentary.updateMany({ status: 'pending' }, { nextCheck: new Date(0) });
     worker = await startCommentary(io);
     await until(() => a.summaries.length === 1 && b.summaries.length === 1);
     assert.equal(summaries, 3);
@@ -214,12 +225,15 @@ test('shared Demo AI survives retries and worker restart across two fan sessions
     assert.equal((await read('other/innings/1/summary')).status, 404);
     assert.equal((await read('demo/innings/2/summary')).status, 404);
     assert.equal((await read('demo/innings/0/summary')).status, 400);
-    await until(() => a.updates.length >= 5 && b.updates.length >= 5);
+    await until(() => a.updates.length === 6 && b.updates.length === 6);
+    assert.equal(generatedComments, 3);
+    const fallbackCall = await Commentary.findOne({ deliverySeq: 4 }).orFail();
+    assert.equal(fallbackCall.text, '2 runs by Alex.');
     assert.deepEqual(a.balls, [1, 2, 3, 4, 5, 6]);
     assert.deepEqual(a.balls, b.balls);
     const ordered = (rows: typeof a.updates) => [...rows].sort((x, y) => x.deliverySeq - y.deliverySeq);
     assert.deepEqual(ordered(a.updates), ordered(b.updates));
-    assert.deepEqual(ordered(a.updates).map(row => row.deliverySeq), [1, 2, 4, 5, 6]);
+    assert.deepEqual(ordered(a.updates).map(row => row.deliverySeq), [1, 2, 3, 4, 5, 6]);
     assert.deepEqual(outside.updates, []);
     assert.deepEqual(outside.balls, []);
     assert.equal(await Match.countDocuments({ publicId: 'demo' }), 1);

@@ -55,6 +55,17 @@ async function get(path: string, status = 200) {
   return response.json();
 }
 
+test('scoreboard keeps the latest 18 deliveries in order without trimming history', async () => {
+  const { match, ball } = await fixture();
+  for (let i = 1; i <= 20; i++) {
+    await persistDelivery({ ...ball, extras: { wides: 1 } }, 'wide-' + i);
+  }
+  const board = await get(match.id + '/scoreboard');
+  assert.deepEqual(board.recentDeliveries.map((d: { seq: number }) => d.seq),
+    Array.from({ length: 18 }, (_, i) => i + 3));
+  assert.equal((await get(match.id + '/balls')).balls.length, 20);
+});
+
 test('MongoDB scoreboard without Redis covers live and completed innings', async () => {
   const { match, ball, innings } = await fixture();
   await get('bad%20id/scoreboard', 400);
