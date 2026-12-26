@@ -40,16 +40,12 @@ async function verify() {
   fake(window, 'Notification', {
     permission: 'default', requestPermission: async () => ++permissions === 1 ? 'denied' : 'granted',
   });
-  fake(navigator.serviceWorker, 'getRegistration', async () => ({
-    active: true, pushManager: {
-      getSubscription: async () => device,
-      subscribe: async () => {
-        subscriptions++;
-        device = { endpoint: 'https://example.org/test', toJSON() { return { endpoint: this.endpoint }; } };
-        return device;
-      },
-    },
-  }));
+  fake(PushManager.prototype, 'getSubscription', async () => device);
+  fake(PushManager.prototype, 'subscribe', async () => {
+    subscriptions++;
+    device = { endpoint: 'https://example.org/test', toJSON() { return { endpoint: this.endpoint }; } };
+    return device;
+  });
   class Mic {
     onerror!: (event: object) => void;
     onresult!: (event: object) => void;
@@ -81,6 +77,11 @@ async function verify() {
   };
   open('demo');
   await waitFor('Connected');
+  // The first subscription check must recover when installation finishes later.
+  await waitFor('Checking…');
+  await navigator.serviceWorker.register('/dev-alerts.js', { type: 'module' });
+  await navigator.serviceWorker.ready;
+  if ((await caches.keys()).some(name => name.startsWith('krikbuzz-shell-'))) throw new Error('dev cache');
   if (permissions || starts || subscriptions) throw new Error('automatic permission');
   const subscribe = 'Subscribe to wicket alerts';
   await click(subscribe);

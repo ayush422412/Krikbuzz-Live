@@ -42,7 +42,7 @@ export default function AppStatus() {
   }, []);
 
   useEffect(() => {
-    if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
+    if (!('serviceWorker' in navigator)) return;
     const workers = navigator.serviceWorker;
     let disposed = false;
     let registration: ServiceWorkerRegistration | undefined;
@@ -62,7 +62,8 @@ export default function AppStatus() {
       };
     }
     workers.addEventListener('controllerchange', changed);
-    workers.register('/sw.js', { type: 'module', updateViaCache: 'none' }).then(reg => {
+    const script = import.meta.env.PROD ? '/sw.js' : '/dev-alerts.js';
+    workers.register(script, { type: 'module', updateViaCache: 'none' }).then(reg => {
       if (disposed) return;
       registration = reg;
       reg.addEventListener('updatefound', found);
@@ -72,7 +73,7 @@ export default function AppStatus() {
         if (navigator.onLine) void reg.update().catch(() => {});
       }, 60 * 60 * 1000);
     }).catch(() => {
-      if (!disposed) setNotice('Offline support unavailable.');
+      if (!disposed) setNotice('Notification service unavailable.');
     });
     return () => {
       disposed = true;

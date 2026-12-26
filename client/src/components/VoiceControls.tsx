@@ -71,8 +71,16 @@ export default function VoiceControls({ answer, fill }: { answer?: string; fill:
         finish(text ? 'Review your question before pressing Ask.' : 'No speech detected. Try again or type.');
         session.abort();
       };
-      session.onerror = event => finish(['not-allowed', 'service-not-allowed'].includes(event.error)
-        ? 'Microphone access denied. You can still type.' : 'Couldn’t recognize speech. Try again or type.');
+      session.onerror = event => {
+        switch (event.error) {
+          case 'not-allowed': return finish('Microphone access denied. Allow microphone access in site settings.');
+          case 'audio-capture': return finish('No microphone available. Check your input device.');
+          case 'network': return finish('Browser speech service unreachable. Check your connection or type instead.');
+          case 'service-not-allowed': return finish('Your browser blocked speech recognition. Try Chrome or type instead.');
+          case 'no-speech': return finish('No speech detected. Try again or type.');
+          default: finish('Couldn’t recognize speech. Try again or type.');
+        }
+      };
       session.onend = () => finish('No speech detected. Try again or type.');
       setListening(true);
       session.start();

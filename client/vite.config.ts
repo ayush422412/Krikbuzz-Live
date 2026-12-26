@@ -7,7 +7,17 @@ import { join } from 'node:path';
 
 export default defineConfig({ plugins: [react(), tailwindcss(), {
   name: 'krikbuzz-shell',
-  apply: 'build',
+  configureServer(server) {
+    server.middlewares.use('/dev-alerts.js', async (_request, response, next) => {
+      try {
+        const source = readFileSync(new URL('./src/worker.ts', import.meta.url), 'utf8');
+        const { code } = await transformWithOxc(source, 'worker.ts');
+        response.setHeader('Content-Type', 'text/javascript');
+        response.setHeader('Cache-Control', 'no-store');
+        response.end('const shell = {version:"dev", paths:[]};\n' + code);
+      } catch (error) { next(error); }
+    });
+  },
   async writeBundle({ dir }, bundle) {
     if (!dir) throw new Error('Missing client build directory');
     const files = ['index.html', 'offline.html', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png',

@@ -41,11 +41,13 @@ sw.addEventListener('notificationclick', event => {
 });
 
 sw.addEventListener('install', event => {
+  if (!shell.paths.length) return;
   event.waitUntil(caches.open(cacheName).then(cache =>
     cache.addAll(shell.paths.map(path => new Request(path, { credentials: 'omit', cache: 'reload' })))));
 });
 
 sw.addEventListener('activate', event => {
+  if (!shell.paths.length) return event.waitUntil(sw.clients.claim());
   event.waitUntil((async () => {
     for (const name of await caches.keys()) {
       if (name.startsWith(prefix) && name !== cacheName) await caches.delete(name);
@@ -59,6 +61,7 @@ sw.addEventListener('message', event => {
 });
 
 sw.addEventListener('fetch', event => {
+  if (!shell.paths.length) return;
   const request = event.request;
   if (request.method !== 'GET' || request.headers.has('Authorization')) return;
   const url = new URL(request.url);

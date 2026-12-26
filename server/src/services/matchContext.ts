@@ -48,8 +48,9 @@ export async function matchContext(id: string, question: string) {
     facts.recent = recentDeliveries.map(describe).join(' ');
     if (/\b(top|most|highest|leading|best|leader)\b/i.test(question)) {
       const leaders = await leadingBatters(ref._id, innings._id, latest.seq);
-      if (leaders.length) facts.topScorer = 'Innings ' + inningsNumber + ' leading scorers: ' +
-        leaders.map(row => row._id).join(', ') + ' (' + leaders[0].runs + ' runs each).';
+      if (leaders.length) facts.topScorer = 'Innings ' + inningsNumber + ': ' +
+        leaders.map(row => row._id).join(', ') + ' scored the most runs (' + leaders[0].runs +
+        (leaders[0].runs === 1 ? ' run' : ' runs') + (leaders.length > 1 ? ' each' : '') + ').';
     }
   }
   return facts;

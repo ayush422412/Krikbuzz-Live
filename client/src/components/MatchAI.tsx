@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { aiApi } from '../services/aiApi';
 import { askError } from '../services/matchAI';
 import VoiceControls from './VoiceControls';
@@ -11,13 +11,19 @@ function Recap({ id, innings, team }: { id: string; innings: number; team: strin
     { id, innings }, { refetchOnMountOrArgChange: true },
   );
   const missing = error && 'status' in error && error.status === 404;
+  const recap = currentData?.status === 'completed' ? currentData : currentData?.recap;
+  useEffect(() => {
+    if (currentData?.status !== 'pending' || recap || isError) return;
+    const timer = window.setTimeout(refetch, 31000);
+    return () => window.clearTimeout(timer);
+  }, [currentData, recap, isError, refetch]);
   return (
     <article className="min-w-0 space-y-2 border-t border-slate-300 pt-4 wrap-anywhere">
-      <h3 className="font-bold">Innings {innings} · {team} · AI summary</h3>
-      {currentData?.status === 'completed' ? <>
-        <p>{currentData.summary}</p>
+      <h3 className="font-bold">Innings {innings} · {team} · {currentData?.status === 'completed' ? 'AI summary' : 'Scorecard recap'}</h3>
+      {recap ? <>
+        <p>{recap.summary}</p>
         <ul className="list-disc space-y-1 pl-5 text-sm">
-          {currentData.highlights.map(line => <li key={line}>{line}</li>)}
+          {recap.highlights.map(line => <li key={line}>{line}</li>)}
         </ul>
       </> : <>
         <p role="status">{isFetching ? 'Loading summary…' : missing ? 'No summary available for this innings.'
@@ -77,7 +83,7 @@ export default function MatchAI({ board: { match, innings } }: { board: Scoreboa
       }} />
       <div aria-live="polite" className="space-y-1 wrap-anywhere">
         {result.originalArgs && <p><strong>You · </strong>{result.originalArgs.question}</p>}
-        {result.data && <p><strong>AI answer · </strong>{result.data.answer}</p>}
+        {result.data && <p><strong>Answer · </strong>{result.data.answer}</p>}
         {result.error && <p role="alert">{askError(result.error)}</p>}
       </div>
       {summaries.isLoading && <p role="status">Checking completed innings…</p>}

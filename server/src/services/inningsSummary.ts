@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { Types } from 'mongoose';
 import InningsSummary from '../models/InningsSummary.ts';
 import Innings from '../models/Innings.ts';
 import Match from '../models/Match.ts';
@@ -20,11 +21,9 @@ export function failSummary(id: string) {
     { status: 'failed', $unset: { nextCheck: 1 } });
 }
 
-export async function generateSummary(id: string) {
-  const row = await InningsSummary.findOne({ _id: id, status: 'pending' });
-  if (!row) return;
-  const { matchId, innings } = row;
-  const final = await Innings.findOne({ matchId, inningsNumber: innings, status: 'COMPLETED' }).lean().orFail();
+async function inningsFacts(matchId: Types.ObjectId, innings: number) {
+  const final = await Innings.findOne({ matchId, inningsNumber: innings, status: 'COMPLETED' }).lean();
+  if (!final) return null;
   const match = await Match.findById(matchId).select('teamA teamB format').lean().orFail();
   const team = match[final.battingTeam].name;
   const { totalRuns, totalWickets, legalBalls } = final;
@@ -66,6 +65,23 @@ export async function generateSummary(id: string) {
   if (wickets.size) facts.bowling = 'Wickets by bowler: ' +
     [...wickets].map(([name, n]) => name + ' (' + n + ')').join(', ') + '.';
 
+  return { overview, facts };
+}
+
+export async function scorecardRecap(matchId: Types.ObjectId, innings: number) {
+  const context = await inningsFacts(matchId, innings);
+  if (!context) return null;
+  const highlights = ['batting', 'bowling', 'rate', 'extras', 'wickets', 'boundaries']
+    .map(key => context.facts[key]).filter(Boolean).slice(0, 3);
+  return { summary: context.overview[0], highlights };
+}
+
+export async function generateSummary(id: string) {
+  const row = await InningsSummary.findOne({ _id: id, status: 'pending' });
+  if (!row) return;
+  const context = await inningsFacts(row.matchId, row.innings);
+  if (!context) throw new Error('Completed innings required');
+  const { overview, facts } = context;
   // The model chooses wording and emphasis. Only server-rendered facts can be saved.
   const response = await structuredAI({
     name: 'innings_summary', model: process.env.OPENAI_SUMMARY_MODEL,

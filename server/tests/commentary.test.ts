@@ -241,6 +241,15 @@ test('shared Demo AI survives retries and worker restart across two fan sessions
     worker = await startCommentary(io);
     assert.equal(summaries, 3);
     assert.equal(await InningsSummary.countDocuments({ status: 'completed' }), 1);
+    await worker?.stop();
+    worker = undefined;
+    await InningsSummary.updateOne({ matchId: match._id }, { status: 'failed' });
+    const fallback = await (await read(path)).json();
+    assert.equal(fallback.status, 'failed');
+    assert.equal(fallback.recap.summary, 'Alpha finished on 12/0 after 1.0 overs.');
+    assert.equal(fallback.recap.highlights.length, 3);
+    await InningsSummary.deleteOne({ matchId: match._id });
+    assert.deepEqual((await (await read(path)).json()).recap, fallback.recap);
     assert.equal(await Commentary.countDocuments(), 6);
     for (const viewer of [a, b, outside]) viewer.client.close();
   });

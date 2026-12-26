@@ -17,8 +17,10 @@ export function recordPending(reference: Reference, session: ClientSession) {
 // Claim briefly. Even if Redis loses the job or this process dies, the row
 // becomes eligible again without an in-memory retry list.
 export function claimDue() {
+  const cutoff = process.env.COMMENTARY_START_AT;
   return Commentary.findOneAndUpdate(
-    { status: 'pending', nextCheck: { $lte: new Date() } },
+    { status: 'pending', nextCheck: { $lte: new Date() },
+      ...(cutoff && { createdAt: { $gte: new Date(cutoff) } }) },
     { $set: { nextCheck: new Date(Date.now() + 30000) } },
     { sort: { nextCheck: 1 }, returnDocument: 'after' },
   ).lean();

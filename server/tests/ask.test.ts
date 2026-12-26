@@ -81,7 +81,7 @@ test('Ask uses authenticated, match-specific facts and never returns provider pr
   assert.match(await answer('Required run rate?', 'requiredRate'), /6\.00/);
   assert.match(await answer('Who scored the most runs?', 'topScorer'), /Alex.*2 runs/);
   assert.match(await answer('Weather?', 'unsupported'), /only answer/);
-  assert.match(await answer('Who is batting?', 'batters', 'other'), /only answer/);
+  assert.match(await answer('Which players are at the crease?', 'batters', 'other'), /only answer/);
   assert.doesNotMatch(context, /Alex|Beta/);
   assert.match(context, /Gamma/);
   assert.equal((await send({ question: 'Score?' })).status, 200);
@@ -95,4 +95,16 @@ test('Ask uses authenticated, match-specific facts and never returns provider pr
   const failure = await send({ question: 'Score?' }, 'demo', peer.token);
   assert.equal(failure.status, 503);
   assert.doesNotMatch(await failure.text(), /private|test-only/);
+  const before = calls;
+  for (const [question, expected] of [
+    ['Where is the match being played?', 'Ground'],
+    ['Who scored the most runs?', 'Alex'],
+    ['What is the current run rate?', '12.00'],
+    ['Who is batting right now?', 'Sam'],
+  ]) {
+    const response = await send({ question }, 'demo', peer.token);
+    assert.equal(response.status, 200);
+    assert.ok((await response.json()).answer.includes(expected));
+  }
+  assert.equal(calls, before);
 });

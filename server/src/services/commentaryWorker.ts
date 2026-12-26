@@ -38,6 +38,8 @@ export async function startCommentary(io: LiveServer) {
       }
       const facts = await records.deliveryFacts(id);
       if (!facts) return;
+      const cutoff = process.env.COMMENTARY_START_AT;
+      if (cutoff && facts.ball.timestamp < new Date(cutoff)) return;
       const text = await generateCommentary(facts);
       const saved = await records.finish(id, text);
       if (saved) io.to(matchRoom(String(saved.matchId))).emit('commentary:update', publicCommentary(saved));

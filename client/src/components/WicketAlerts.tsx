@@ -4,6 +4,22 @@ import type { RootState } from '../app/store';
 import { baseApi } from '../services/baseApi';
 
 interface Preference { matchId: string; endpoint: string }
+async function activeRegistration() {
+  const workers = navigator.serviceWorker;
+  const registration = await workers.getRegistration();
+  if (registration?.active) return registration;
+  // First visit: AppStatus can still be registering or installing the worker.
+  let timer: number | undefined;
+  try {
+    return await Promise.race([
+      workers.ready,
+      new Promise<never>((_, reject) => {
+        timer = window.setTimeout(() => reject(new Error('Worker unavailable')), 12000);
+      }),
+    ]);
+  } finally { window.clearTimeout(timer); }
+}
+
 const push = baseApi.injectEndpoints({
   endpoints: build => ({
     pushConfig: build.query<{ publicKey: string | null }, void>({ query: () => 'push/config' }),
@@ -41,12 +57,17 @@ function PreferenceControl({ matchId, completed }: { matchId: string; completed:
     let current = true;
     async function load() {
       setBusy(true);
+      setMessage('');
       setPermission(Notification.permission);
+      let failure = 'The notification service didn’t start. Reload this page and try again.';
       try {
-        const registration = await navigator.serviceWorker.getRegistration();
+        const registration = await activeRegistration();
         if (!registration?.active || !registration.pushManager) throw new Error();
+        failure = 'Your browser couldn’t read notification settings. Check site permissions.';
         const device = await registration.pushManager.getSubscription();
         const expired = device?.expirationTime != null && device.expirationTime <= Date.now();
+        if (!current) return;
+        failure = 'Couldn’t check your subscription with the server. Check your connection and retry.';
         const enabled = device && !expired && (await check({ matchId, endpoint: device.endpoint }).unwrap()).subscribed;
         if (current) {
           setManager(registration.pushManager);
@@ -56,7 +77,7 @@ function PreferenceControl({ matchId, completed }: { matchId: string; completed:
       } catch {
         if (current) {
           setManager(undefined);
-          setMessage('Couldn’t check wicket alerts. Try again when the app is ready.');
+          setMessage(failure);
         }
       } finally { if (current) setBusy(false); }
     }
