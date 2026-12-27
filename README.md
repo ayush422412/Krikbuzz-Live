@@ -1,6 +1,10 @@
 # Krikbuzz Live
 
-Krikbuzz Live is a live cricket match centre built for fans who want to follow a match from their phone. It updates the score as each ball is played and lets fans make over predictions, chat and ask questions about the match.
+**Every Ball. Every Roar. Live.**
+
+Krikbuzz Live is a real-time, full-stack cricket platform that brings fans closer to the game. Follow live scoreboards, explore ball-by-ball commentary, make over predictions, chat with fellow fans, and discover AI-powered match insights.
+
+With WebSocket-powered updates, a continuously running match simulator, and a mobile-first interface, Krikbuzz Live delivers an immersive cricket experience from anywhere.
 
 **Live app:** [krikbuzz--live.duckdns.org](https://krikbuzz--live.duckdns.org)
 
