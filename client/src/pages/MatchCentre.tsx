@@ -11,6 +11,7 @@ import BallFeed from '../components/BallFeed';
 import MatchPredictions, { Rankings } from '../components/MatchPredictions';
 import MatchChat from '../components/MatchChat';
 import MatchAI, { InningsRecaps } from '../components/MatchAI';
+import WicketAlerts from '../components/WicketAlerts';
 import { useLiveMatch } from '../hooks/useLiveMatch';
 import { matchApi, useBallsQuery, useScoreboardQuery } from '../services/matchApi';
 
@@ -23,13 +24,13 @@ export function Home() {
 
       <HomeNavbar />
 
-      <main className="relative z-20 flex flex-1 items-center justify-center px-4 py-8 sm:px-6">
+      <main className="relative z-20 flex flex-1 items-center justify-center px-3 pt-4 pb-24 sm:px-6 md:py-8">
         <section className="home-hero-card" aria-labelledby="match-centre-heading">
           {/* Layer 1: green pitch mound, wooden stumps & flying glowing bails */}
           <CardBackArt />
 
-          {/* Layer 2: kicker + bold title */}
-          <div className="relative z-10 flex h-full flex-col justify-between p-6 sm:p-9">
+          {/* Layer 2: kicker + bold title + bottom-aligned CTA */}
+          <div className="relative z-10 flex min-h-[300px] flex-col justify-between p-6 sm:min-h-[365px] sm:p-9">
             <p className="inline-flex w-fit items-center gap-2 text-[11px] font-bold uppercase tracking-[0.18em] text-[#eefce5] drop-shadow-[0_1px_6px_rgba(0,0,0,0.5)] sm:text-xs">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true" className="shrink-0">
                 <path d="M4.5 19.5 14 10" stroke="#f7cb74" strokeWidth="2.6" strokeLinecap="round" />
@@ -41,13 +42,13 @@ export function Home() {
 
             <h1
               id="match-centre-heading"
-              className="my-auto text-center font-extrabold leading-[0.98] tracking-[-0.035em] text-white drop-shadow-[0_6px_26px_rgba(0,0,0,0.45)]"
-              style={{ fontSize: 'clamp(2.65rem, 6.2vw, 4.3rem)' }}
+              className="mt-5 mb-auto text-center font-extrabold leading-[0.98] tracking-[-0.035em] text-white drop-shadow-[0_6px_26px_rgba(0,0,0,0.5)] sm:mt-7"
+              style={{ fontSize: 'clamp(2.4rem, 6vw, 4.3rem)' }}
             >
               Match centre
             </h1>
 
-            <div className="flex items-end justify-end">
+            <div className="flex items-center justify-end">
               <Link to="/matches/demo" className="home-demo-btn relative z-30">
                 <span>Try demo</span>
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -102,7 +103,7 @@ export function Leaderboard() {
 
       <HomeNavbar />
 
-      <main className="relative z-20 mx-auto w-full max-w-[1040px] px-4 pt-3 pb-12 sm:px-6 sm:pt-4">
+      <main className="relative z-20 mx-auto w-full max-w-[1060px] px-3 pt-3 pb-24 sm:px-6 sm:pt-4 md:pb-12">
         <Rankings
           key={scope === 'demo' ? demoLiveId ?? 'demo-loading' : 'global'}
           id={scope === 'demo' ? demoLiveId : undefined}
@@ -123,7 +124,7 @@ export function Matches() {
 
       <HomeNavbar />
 
-      <main className="relative z-20 mx-auto w-full max-w-[1260px] flex-1 px-4 pt-4 pb-12 sm:px-6 sm:pt-6">
+      <main className="relative z-20 mx-auto w-full max-w-[1380px] flex-1 px-3 pt-4 pb-24 sm:px-6 sm:pt-6 md:pb-12">
         <MatchSections />
       </main>
     </div>
@@ -137,7 +138,7 @@ export function MatchCentre() {
       <img src={homeHeroBg} alt="" aria-hidden="true" className="home-stage-bg" />
       <div aria-hidden="true" className="glass-matches-overlay" />
       <HomeNavbar />
-      <main className="relative z-20 mx-auto w-full max-w-[1260px] flex-1 px-4 pt-4 pb-16 sm:px-6 sm:pt-6">
+      <main className="relative z-20 mx-auto w-full max-w-[1380px] flex-1 px-3 pt-4 pb-24 sm:px-6 sm:pt-6 md:pb-16">
         {id === 'demo' ? <LiveDemo /> : <MatchView key={id} id={id} />}
       </main>
     </div>
@@ -194,6 +195,13 @@ function MatchView({ id }: { id: string }) {
           <span className="underline underline-offset-4">All matches</span>
         </Link>
         <div className="flex flex-wrap items-center gap-3">
+          {currentData && !missing && (
+            <WicketAlerts
+              compact
+              matchId={currentData.match.publicId || currentData.match._id}
+              completed={currentData.match.status === 'COMPLETED'}
+            />
+          )}
           {connection && (
             <p role="status" className="inline-flex items-center gap-2 text-xs font-semibold text-slate-200">
               <span
@@ -233,9 +241,13 @@ function MatchView({ id }: { id: string }) {
       {currentData && !missing && <>
         <ScoreHero board={currentData} completed={completed.currentData} />
 
-        {/* Feature Section Tabs + Live Commentary Shortcut */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/12 pb-1">
-          <nav aria-label="Match sections" role="tablist" className="flex flex-wrap items-center gap-1 sm:gap-2">
+        {/* Feature Section Tabs + Enable Commentary Toggle */}
+        <div className="flex flex-col gap-2.5 border-b border-white/12 pb-2 sm:flex-row sm:items-center sm:justify-between sm:pb-1">
+          <nav
+            aria-label="Match sections"
+            role="tablist"
+            className="no-scrollbar flex flex-nowrap items-center gap-1 overflow-x-auto sm:gap-2"
+          >
             {matchTabs.map(item => {
               const selected = tab === item.id;
               return (
@@ -246,7 +258,7 @@ function MatchView({ id }: { id: string }) {
                   aria-selected={selected}
                   onClick={() => setTab(item.id)}
                   className={
-                    'relative px-3 py-2.5 text-xs font-semibold transition sm:text-sm ' +
+                    'relative shrink-0 whitespace-nowrap px-3 py-2.5 text-xs font-semibold transition sm:text-sm ' +
                     (selected
                       ? 'text-white after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full after:bg-[#34d399]'
                       : 'text-slate-300/75 hover:text-white')
@@ -264,7 +276,7 @@ function MatchView({ id }: { id: string }) {
               aria-pressed={voiceCommentary}
               onClick={() => setVoiceCommentary(v => !v)}
               className={
-                'inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ' +
+                'inline-flex min-h-9 w-fit shrink-0 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ' +
                 (voiceCommentary
                   ? 'border-[#34d399] bg-emerald-500/25 text-white shadow-[0_0_16px_rgba(52,211,153,0.25)]'
                   : 'border-emerald-400/35 bg-emerald-500/12 text-emerald-200 hover:bg-emerald-500/22')

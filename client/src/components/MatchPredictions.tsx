@@ -212,68 +212,113 @@ export function Rankings({ id, closed, live, glass = false, scopeControl }: {
               {term ? `No fans matching “${search.trim()}” on this page.` : 'No scored predictions yet.'}
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[600px] table-fixed border-separate border-spacing-y-2 text-left text-sm">
-                <colgroup>
-                  <col className="w-[74px]" />
-                  <col />
-                  <col className="w-[140px]" />
-                  <col className="w-[136px]" />
-                  <col className="w-[116px]" />
-                </colgroup>
-                <thead>
-                  <tr className="text-[11px] font-semibold uppercase tracking-wider text-slate-300/75">
-                    <th className="whitespace-nowrap px-3.5 pb-1.5 font-semibold">Rank</th>
-                    <th className="whitespace-nowrap px-3 pb-1.5 font-semibold">Fan</th>
-                    <th className="whitespace-nowrap px-3 pb-1.5 text-right font-semibold">Exact Picks</th>
-                    <th className="whitespace-nowrap px-3 pb-1.5 text-right font-semibold">Scored</th>
-                    <th className="whitespace-nowrap px-4 pb-1.5 text-right font-semibold">Total Pts</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((row, idx) => {
-                    const isSelf = row.userId === user?.id;
-                    return (
-                      <tr
-                        key={row.userId}
-                        className={'glass-lb-row ' + (isSelf ? 'glass-lb-row-self' : '')}
-                      >
-                        <td className="h-[60px] rounded-l-xl px-3.5 align-middle">
-                          <div className="flex items-center justify-center w-8">
-                            <RankMedal rank={row.rank} />
-                          </div>
-                        </td>
-                        <th className="h-[60px] px-3 align-middle font-semibold text-white">
-                          <div className="flex min-w-0 items-center gap-3">
-                            {fanAvatar(row.name, idx)}
-                            <span className="truncate">{row.name}</span>
+            <>
+              {/* Mobile-first card list (< 640px) — zero horizontal scrolling */}
+              <ul className="space-y-2.5 sm:hidden">
+                {rows.map((row, idx) => {
+                  const isSelf = row.userId === user?.id;
+                  return (
+                    <li
+                      key={row.userId}
+                      className={
+                        'flex items-center justify-between gap-3 rounded-xl border px-3.5 py-3 ' +
+                        (isSelf
+                          ? 'border-[#4ade80]/80 bg-emerald-500/20 shadow-[0_0_16px_rgba(52,211,153,0.2)]'
+                          : 'border-white/10 bg-white/5')
+                      }
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <div className="flex w-7 shrink-0 justify-center">
+                          <RankMedal rank={row.rank} />
+                        </div>
+                        {fanAvatar(row.name, idx)}
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="truncate text-sm font-bold text-white">{row.name}</span>
                             {isSelf && (
-                              <span className="shrink-0 rounded-full bg-[#4ade80] px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#082214]">
+                              <span className="shrink-0 rounded-full bg-[#4ade80] px-1.5 py-0.5 text-[9px] font-extrabold uppercase text-[#082214]">
                                 You
                               </span>
                             )}
                           </div>
-                        </th>
-                        <td className="h-[60px] px-3 text-right align-middle font-semibold text-slate-100 tabular-nums">
-                          {row.exactPredictions}
-                        </td>
-                        <td className="h-[60px] px-3 text-right align-middle font-semibold text-slate-100 tabular-nums">
-                          {row.predictionsScored}
-                        </td>
-                        <td className="h-[60px] rounded-r-xl px-4 text-right align-middle tabular-nums">
-                          <span className="inline-flex items-center justify-end gap-1.5 font-extrabold text-white">
-                            <span className="text-base leading-none">{row.points}</span>
-                            <span className={'rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ' + (isSelf ? 'bg-white/20 text-emerald-100' : 'bg-white/8 text-slate-300/80')}>
-                              pts
+                          <p className="text-[11px] text-slate-300/75 tabular-nums">
+                            {row.exactPredictions} exact · {row.predictionsScored} scored
+                          </p>
+                        </div>
+                      </div>
+                      <div className="shrink-0 text-right tabular-nums">
+                        <span className="block text-base font-extrabold leading-none text-white">{row.points}</span>
+                        <span className="text-[10px] font-bold uppercase text-emerald-200/80">pts</span>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+
+              {/* Tablet & Desktop structured table (640px+) */}
+              <div className="hidden overflow-x-auto sm:block">
+                <table className="w-full min-w-[560px] table-fixed border-separate border-spacing-y-2 text-left text-sm">
+                  <colgroup>
+                    <col className="w-[74px]" />
+                    <col />
+                    <col className="w-[120px]" />
+                    <col className="w-[110px]" />
+                    <col className="w-[112px]" />
+                  </colgroup>
+                  <thead>
+                    <tr className="text-[11px] font-semibold uppercase tracking-wider text-slate-300/75">
+                      <th className="whitespace-nowrap px-3.5 pb-1.5 font-semibold">Rank</th>
+                      <th className="whitespace-nowrap px-3 pb-1.5 font-semibold">Fan</th>
+                      <th className="whitespace-nowrap px-3 pb-1.5 text-right font-semibold">Exact Picks</th>
+                      <th className="whitespace-nowrap px-3 pb-1.5 text-right font-semibold">Scored</th>
+                      <th className="whitespace-nowrap px-4 pb-1.5 text-right font-semibold">Total Pts</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((row, idx) => {
+                      const isSelf = row.userId === user?.id;
+                      return (
+                        <tr
+                          key={row.userId}
+                          className={'glass-lb-row ' + (isSelf ? 'glass-lb-row-self' : '')}
+                        >
+                          <td className="h-[60px] rounded-l-xl px-3.5 align-middle">
+                            <div className="flex w-8 items-center justify-center">
+                              <RankMedal rank={row.rank} />
+                            </div>
+                          </td>
+                          <th className="h-[60px] px-3 align-middle font-semibold text-white">
+                            <div className="flex min-w-0 items-center gap-3">
+                              {fanAvatar(row.name, idx)}
+                              <span className="truncate">{row.name}</span>
+                              {isSelf && (
+                                <span className="shrink-0 rounded-full bg-[#4ade80] px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#082214]">
+                                  You
+                                </span>
+                              )}
+                            </div>
+                          </th>
+                          <td className="h-[60px] px-3 text-right align-middle font-semibold text-slate-100 tabular-nums">
+                            {row.exactPredictions}
+                          </td>
+                          <td className="h-[60px] px-3 text-right align-middle font-semibold text-slate-100 tabular-nums">
+                            {row.predictionsScored}
+                          </td>
+                          <td className="h-[60px] rounded-r-xl px-4 text-right align-middle tabular-nums">
+                            <span className="inline-flex items-center justify-end gap-1.5 font-extrabold text-white">
+                              <span className="text-base leading-none">{row.points}</span>
+                              <span className={'rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ' + (isSelf ? 'bg-white/20 text-emerald-100' : 'bg-white/8 text-slate-300/80')}>
+                                pts
+                              </span>
                             </span>
-                          </span>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
 
           {(page > 1 || (currentData?.pagination.totalPages ?? 0) > 1) && (

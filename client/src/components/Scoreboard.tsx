@@ -170,7 +170,7 @@ export function ScoreDetails({ board: { innings, recentDeliveries }, balls }: { 
                 {Object.values(innings.extras).reduce((a, b) => a + b, 0)}
               </span>
             </h2>
-            <dl className="mt-4 grid grid-cols-3 gap-x-2 gap-y-3 text-xs">
+            <dl className="mt-4 grid grid-cols-2 gap-x-2 gap-y-3 text-xs sm:grid-cols-3">
               {Object.entries({
                 Wides: innings.extras.wides,
                 'No-balls': innings.extras.noBalls,

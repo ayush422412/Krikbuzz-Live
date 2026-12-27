@@ -1,22 +1,26 @@
+import { useState } from 'react';
 import { useMatchesQuery, type MatchStatus } from '../services/matchApi';
-import { isDemoMatch } from '../services/matchIdentity';
 import MatchCard from './MatchCard';
+import { isDemoMatch } from '../services/matchVisibility';
 
-const groups: { status: MatchStatus; title: string; description: string; emptyHint: string }[] = [
+const groups: { status: MatchStatus; shortLabel: string; title: string; description: string; emptyHint: string }[] = [
   {
     status: 'LIVE',
+    shortLabel: 'Live',
     title: 'Live matches',
     description: 'Follow the action as it happens.',
     emptyHint: 'Check back when play gets underway or try the live Demo match.',
   },
   {
     status: 'UPCOMING',
+    shortLabel: 'Upcoming',
     title: 'Scheduled matches',
     description: 'Fixtures coming up next.',
     emptyHint: 'Check back soon for upcoming fixtures and tournament schedules.',
   },
   {
     status: 'COMPLETED',
+    shortLabel: 'Completed',
     title: 'Completed matches',
     description: 'Results and finished scorecards.',
     emptyHint: 'Finished matches and scorecards will appear here.',
@@ -48,30 +52,40 @@ const columnTheme: Record<MatchStatus, string> = {
   COMPLETED: 'glass-col-completed',
 };
 
-function MatchGroup({ status, title, description, emptyHint }: (typeof groups)[number]) {
+function MatchGroup({
+  status,
+  title,
+  description,
+  emptyHint,
+  mobileActive,
+}: (typeof groups)[number] & { mobileActive: boolean }) {
   const { currentData, isFetching, isError, refetch } = useMatchesQuery(
     { status, page: 1, limit: 100 },
     { refetchOnMountOrArgChange: 15, skipPollingIfUnfocused: true, pollingInterval: status === 'LIVE' ? 10000 : 0 },
   );
-  const matches = currentData?.matches.filter(match => status !== 'LIVE' || !isDemoMatch(match));
+  const visibleMatches = currentData?.matches.filter(match => !isDemoMatch(match)) ?? [];
 
   return (
     <section
       aria-labelledby={'matches-' + status.toLowerCase()}
-      className={'glass-match-col flex w-[min(86vw,25rem)] shrink-0 snap-start flex-col gap-4 lg:w-auto lg:min-w-0 lg:flex-1 ' + columnTheme[status]}
+      className={
+        'glass-match-col min-w-0 flex-col gap-4 ' +
+        columnTheme[status] +
+        (mobileActive ? ' flex' : ' hidden md:flex')
+      }
     >
       <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2.5">
-            <h2 id={'matches-' + status.toLowerCase()} className="text-lg font-extrabold tracking-tight text-white">
+            <h2 id={'matches-' + status.toLowerCase()} className="text-base font-extrabold tracking-tight text-white sm:text-lg">
               {title}
             </h2>
-            {status === 'LIVE' && matches?.length ? (
+            {status === 'LIVE' && visibleMatches.length > 0 && (
               <span className="glass-live-pill">
                 <span className="glass-live-dot" aria-hidden="true" />
                 Live
               </span>
-            ) : null}
+            )}
           </div>
           <p className="mt-0.5 text-xs text-slate-300/75">{description}</p>
         </div>
@@ -94,17 +108,17 @@ function MatchGroup({ status, title, description, emptyHint }: (typeof groups)[n
       {!currentData && isFetching && (
         <div role="status" className="space-y-3">
           {Array.from({ length: status === 'UPCOMING' ? 1 : 2 }).map((_, i) => (
-            <div key={i} className="h-[220px] animate-pulse rounded-2xl border border-white/10 bg-white/8" />
+            <div key={i} className="h-[210px] animate-pulse rounded-2xl border border-white/10 bg-white/8" />
           ))}
         </div>
       )}
 
-      {currentData && (matches?.length ? (
+      {currentData && (visibleMatches.length ? (
         <div
           aria-label={title + ' list'}
-          className="glass-scroll grid max-h-[min(68vh,600px)] gap-4 overflow-y-auto overscroll-contain pr-1.5"
+          className="glass-scroll grid gap-4 md:max-h-[min(68vh,620px)] md:overflow-y-auto md:overscroll-contain md:pr-1.5"
         >
-          {matches.map(match => <MatchCard key={match._id} match={match} variant="glass" />)}
+          {visibleMatches.map(match => <MatchCard key={match._id} match={match} variant="glass" />)}
         </div>
       ) : (
         <div role="status" className="glass-empty-card">
@@ -118,9 +132,47 @@ function MatchGroup({ status, title, description, emptyHint }: (typeof groups)[n
 }
 
 export default function MatchSections() {
+  const [mobileTab, setMobileTab] = useState<MatchStatus>('LIVE');
+
   return (
-    <div className="flex snap-x snap-mandatory gap-5 overflow-x-auto overscroll-x-contain pb-3 lg:items-start lg:overflow-x-visible">
-      {groups.map(group => <MatchGroup key={group.status} {...group} />)}
+    <div className="space-y-4">
+      {/* Mobile-first status switcher (< md) avoids nested 2D horizontal/vertical scroll */}
+      <div
+        role="tablist"
+        aria-label="Match categories"
+        className="grid grid-cols-3 gap-1.5 rounded-2xl border border-white/14 bg-black/30 p-1.5 backdrop-blur-md md:hidden"
+      >
+        {groups.map(group => {
+          const active = mobileTab === group.status;
+          return (
+            <button
+              key={group.status}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setMobileTab(group.status)}
+              className={
+                'flex min-h-10 items-center justify-center gap-1.5 rounded-xl text-xs font-bold transition ' +
+                (active
+                  ? 'bg-[#c5ff64] text-[#102116] shadow-sm'
+                  : 'text-slate-200/80 hover:bg-white/8 hover:text-white')
+              }
+            >
+              {group.status === 'LIVE' && (
+                <span className={'size-2 rounded-full ' + (active ? 'bg-[#ef4444]' : 'bg-[#ef4444]/85')} aria-hidden="true" />
+              )}
+              <span>{group.shortLabel}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Tablet (2-col) & Laptop/Desktop (3-col) grid */}
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3 lg:items-start">
+        {groups.map(group => (
+          <MatchGroup key={group.status} {...group} mobileActive={mobileTab === group.status} />
+        ))}
+      </div>
     </div>
   );
 }

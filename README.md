@@ -1,18 +1,21 @@
 # Krikbuzz Live
 
-Krikbuzz Live is a mobile friendly cricket match centre. Fans can follow deliveries, make over predictions, chat and ask questions about the score. The shared Demo match lets anyone with an account experience a live game without waiting for a real fixture.
+Krikbuzz Live is a real-time cricket match centre. Fans can follow the score ball by ball, predict runs for an over, chat with other fans and ask questions about the match. There is also an admin dashboard for managing matches and the simulator.
 
 ## Tech stack
 
-- React, TypeScript, Vite, Redux Toolkit and Tailwind CSS
+- React, TypeScript, Vite, Redux Toolkit and RTK Query
 - Express, MongoDB and Mongoose
-- WebSocket and Socket.IO for live updates, Redis for coordination and broadcasting, and BullMQ for background work
-- OpenAI for chat moderation and Ask Match, and Gemini for commentary and innings summaries when configured
-- Service workers, IndexedDB and Web Push for offline scorecards and wicket alerts
+- Socket.IO and native WebSockets for live updates
+- Redis and BullMQ for shared updates and background jobs
+- OpenAI and Gemini for AI features
+- Docker Compose for local MongoDB and Redis
 
 ## Run locally
 
-Install Node.js 24 and Docker with Compose. From the project folder, install dependencies and copy the example environment files.
+You need Node.js 24, npm and Docker with Compose.
+
+From the project folder, install the dependencies and copy the environment examples. These copy commands are for a first setup. Keep your existing `.env` files if you already have them.
 
 ```powershell
 npm --prefix server ci
@@ -22,27 +25,82 @@ Copy-Item client/.env.example client/.env
 docker compose up -d --wait
 ```
 
-Set a private `JWT_SECRET` of at least 32 random bytes in `server/.env`. Add your provider keys there if you want the external AI features. Never put secrets in `client/.env`. For push alerts, configure a matching VAPID key pair and subject on the server.
+Generate a random JWT secret with the command below and put the result in `server/.env` as `JWT_SECRET`.
+
+```powershell
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+```
+
+Start the backend in one terminal.
 
 ```powershell
 npm run server
 ```
 
-In another terminal, run `npm run client` and open the Vite URL. The health endpoint is `http://localhost:5000/api/health`.
+Start the frontend in another terminal.
 
-The example uses MongoDB on 27017 and Redis on 6379. If those ports are in use, set the Compose host ports and update `MONGODB_URI` and `REDIS_URL` accordingly. MongoDB needs the replica set provided by Compose for delivery transactions.
+```powershell
+npm run client
+```
 
-For deployment, set `CORS_ORIGINS` to the exact frontend origins. If the backend sits behind a reverse proxy, set `TRUST_PROXY` to the IPs or CIDR ranges of the proxies you control. Authentication rate limits use the client address resolved through that allowlist.
+Open the URL printed by Vite, usually `http://localhost:5173`. The default API health check is `http://localhost:5000/api/health`.
 
-## Using the app
+## Environment files
 
-Sign up as a fan, open Demo and follow the live score. Predictions lock when an over starts. Chat and Ask Match use the current match context. Wicket alerts require browser permission and push configuration. Offline scorecards are read only and show the last saved data.
+The examples are in `server/.env.example` and `client/.env.example`. Put your local values in the matching `.env` files. These files are ignored by Git.
 
-For local development, the default admin is `admin@krikbuzz.local` with password `Admin@12345` if no admin credentials are configured. Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` to use your own account. Production requires explicit credentials.
+| Server setting | What it does |
+| --- | --- |
+| `MONGODB_URI` | MongoDB connection. Transactions need a replica set, which Compose sets up locally. |
+| `REDIS_URL` | Redis connection for shared updates and jobs. |
+| `JWT_SECRET` | Private random secret, at least 32 bytes. |
+| `CORS_ORIGINS` | Allowed frontend origins. Update this if Vite uses a different port. |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Optional local admin credentials. Both are required in production. |
+| `DEMO_ALWAYS_RUNNING` | Set to `true` to run Demo even when no fans are watching. Defaults to `false`. |
+| `OPENAI_API_KEY` | Used for chat moderation and Ask Match. |
+| `GEMINI_API_KEY` | Used for AI commentary and innings summaries. Commentary has a factual fallback without a key. |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Needed for browser push notifications. Keep the private key on the server. |
 
-Demo is one shared match. By default the simulator pauses after a minute without viewers and resumes when viewers return. Set `DEMO_ALWAYS_RUNNING=true` to keep it running continuously. Delivery generation and AI work run on the server.
+The client uses `VITE_API_BASE_URL` to reach the API. Never put passwords or provider keys in client environment variables.
 
-## Checks
+If the default ports are busy, set `MONGO_HOST_PORT` and `REDIS_HOST_PORT` in the root `.env` used by Compose. Update the server connection URLs to match. If you change the API port, also update `VITE_API_BASE_URL`.
+
+## Local test logins
+
+For development, the server creates this admin account if no custom admin credentials are set.
+
+- Email `admin@krikbuzz.local`
+- Password `Admin@12345`
+
+Use the login page to sign in as admin. If you set `ADMIN_EMAIL` and `ADMIN_PASSWORD`, use those values instead. Existing admin passwords are not reset on startup. Never use the default credentials in production.
+
+For a fan account, choose Create Account on the registration page. There is no default fan login. You can use a local test email such as `fan@example.com` and a password of your choice.
+
+## Try the app
+
+1. Register as a fan and select **Try Demo** from Home.
+2. Watch the shared India vs Australia score and ball feed.
+3. Make a prediction before the over starts, open Chat or use Ask Match.
+4. Check the match leaderboard after an over is scored.
+5. Log in as admin to create a match, manage squads and control the simulator.
+
+Demo is separate from the regular Matches lists. All viewers share the same simulation. By default it pauses after the configured idle period. Restart the backend after changing `DEMO_ALWAYS_RUNNING`.
+
+## Feature status
+
+| Feature | Status |
+| --- | --- |
+| Fan and admin login | Implemented and tested locally |
+| Live scoreboard and delivery replay | Implemented and tested locally |
+| Predictions and leaderboard | Implemented and tested locally |
+| Fan chat and moderation | Implemented, provider responses tested with controlled inputs |
+| AI commentary, Ask Match and innings summaries | Implemented, live provider quality and quotas still need checking |
+| Offline scorecards and PWA | Implemented, local browser checks passed |
+| Wicket push alerts and voice | Implemented, real device delivery and microphone input still need checking |
+| Redis updates across servers | Tested locally, production capacity still needs measurement |
+| AWS deployment | Planned |
+
+## Tests
 
 ```powershell
 npm --prefix server test
@@ -51,30 +109,24 @@ npm run typecheck
 npm run build
 ```
 
-Run tests against disposable local MongoDB and Redis only. The server test runner rejects production mode and remote connections unless explicitly opted into a disposable remote service. Browser checks require Chrome and `CHROME_PATH`. From the client folder, run `node tests/ai.browser.ts` and `node tests/pwa.browser.ts` after building. The full browser journey also needs the local databases and server environment. Run `node --env-file-if-exists=../server/.env tests/journey.browser.ts`.
+Use disposable local MongoDB and Redis instances for tests. The server test runner has safeguards against production and unapproved remote services. More details on browser checks and local load results are in [PROJECT_PROGRESS.md](PROJECT_PROGRESS.md).
 
-After building, you can also check the compiled server with `node --env-file-if-exists=.env tests/production.smoke.ts` from the server folder. It uses a temporary local database.
+## AI usage log
 
-## API examples
+AI tools helped with planning, debugging and reviewing implementation ideas during development.
 
-```http
-GET /api/health
-GET /api/matches
-GET /api/matches/demo/balls?since=0
-POST /api/auth/login
-Content-Type: application/json
+| Tool | How it was used |
+| --- | --- |
+| ChatGPT / Codex | Architecture discussions, debugging, testing and code changes |
+| Claude | Backend design and code review discussions |
+| Gemini | Cricket scoring scenarios, simulator ideas and UI suggestions |
 
-{"email":"fan@example.com","password":"your-password"}
-```
-
-Use the returned bearer token for protected actions. The native WebSocket endpoint is `/ws?matchId=demo&since=0`. The web client uses Socket.IO at `/ws-io`. Both support delivery recovery using sequence numbers.
+The application also uses AI at runtime for moderation, match questions, commentary and summaries. Provider keys stay on the backend. The generated output is checked against saved match data where applicable.
 
 ## Contributing
 
-Report bugs with steps to reproduce them and the relevant error message. For a pull request, describe the change and run the checks above.
+If you find a bug, include the steps to reproduce it and the error you saw. For a pull request, explain the change and run the checks above.
 
 ## License
 
 No license has been specified yet. Ask the project owner before reusing or distributing the code.
-
-See [PROJECT_PROGRESS.md](PROJECT_PROGRESS.md) for implementation and verification notes.

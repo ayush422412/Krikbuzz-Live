@@ -312,6 +312,24 @@
   .site-header > div > a { font-size:16px; }
 }
 
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@media (max-width: 374px) {
+  .score-stats { grid-template-columns: repeat(2, 1fr); }
+}
+
+@media (min-width: 1440px) {
+  .home-hero-card {
+    width: min(100%, 660px);
+  }
+}
+
 /* Home full-bleed Match centre stage */
 .home-stage {
   position: relative;
@@ -463,9 +481,10 @@
 }
 .home-hero-card {
   position: relative;
+  display: flex;
+  flex-direction: column;
   width: min(100%, 620px);
-  aspect-ratio: 16 / 10.2;
-  min-height: 290px;
+  min-height: 300px;
   overflow: hidden;
   border-radius: 26px;
   border: 1.5px solid rgba(255, 255, 255, 0.34);
@@ -516,6 +535,11 @@
   .home-nav-pill {
     padding: 6px 11px;
     font-size: 12px;
+  }
+  .home-logout-btn {
+    min-width: 38px;
+    height: 36px;
+    padding: 0 10px;
   }
   .home-demo-btn {
     padding: 10px 16px;

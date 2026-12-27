@@ -72,9 +72,6 @@ export default function AuthPage({ signup = false }: { signup?: boolean }) {
 
   const [error, setError] = useState('');
   const [passwordVisible, setPasswordVisible] = useState(false);
-  const [rememberMe, setRememberMe] = useState(() => session.isRemembered());
-  const [termsAccepted, setTermsAccepted] = useState(false);
-  const [forgotNotice, setForgotNotice] = useState(false);
 
   if (user) return <Navigate to={returnTo} replace />;
 
@@ -91,11 +88,9 @@ export default function AuthPage({ signup = false }: { signup?: boolean }) {
       return setError('Password must be at most 72 bytes. Some characters use more than one byte.');
     }
     if (signup && password !== form.get('confirm')) return setError('Passwords do not match.');
-    if (signup && !termsAccepted) return setError('Please agree to the Terms of Service & Privacy Policy.');
 
     setError('');
-    setForgotNotice(false);
-    session.setRemember(signup ? false : rememberMe);
+    session.setRemember(false);
 
     try {
       const request = signup ? register({ name, email, password }) : login({ email, password });
@@ -166,18 +161,36 @@ export default function AuthPage({ signup = false }: { signup?: boolean }) {
           </div>
         </section>
 
-        {/* Mobile brand header */}
-        <div className="flex items-center justify-between lg:hidden">
-          <Link to="/" className="inline-flex items-center gap-2 text-lg font-extrabold tracking-tight text-white">
-            <GlossyBallLogo />
-            <span>
-              Krikbuzz <span className="text-[#c5ff64]">Live</span>
+        {/* Mobile / Tablet compact stadium showcase */}
+        <div className="space-y-3 lg:hidden">
+          <div className="flex items-center justify-between">
+            <Link to="/" className="inline-flex items-center gap-2 text-lg font-extrabold tracking-tight text-white">
+              <GlossyBallLogo />
+              <span>
+                Krikbuzz <span className="text-[#c5ff64]">Live</span>
+              </span>
+            </Link>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black/35 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-emerald-200 backdrop-blur-md">
+              <span className="size-1.5 rounded-full bg-[#34d399]" />
+              Live
             </span>
-          </Link>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black/30 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-emerald-200">
-            <span className="size-1.5 rounded-full bg-[#34d399]" />
-            Live
-          </span>
+          </div>
+
+          <div className="relative flex h-28 items-end overflow-hidden rounded-2xl border border-white/14 bg-[#08151b] p-4 sm:h-36 sm:p-5">
+            <img
+              src={homeBatter}
+              alt=""
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 size-full object-cover object-[center_22%] opacity-75"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#061115]/92 via-[#061115]/60 to-transparent"
+            />
+            <p className="relative z-10 text-base font-extrabold uppercase leading-tight tracking-tight text-white sm:text-xl">
+              Every ball. Every roar. <span className="text-[#c5ff64]">Live.</span>
+            </p>
+          </div>
         </div>
 
         {/* Right glass form card */}
@@ -198,7 +211,7 @@ export default function AuthPage({ signup = false }: { signup?: boolean }) {
             className="mt-6 space-y-4"
             onSubmit={submit}
             aria-busy={busy}
-            onInput={() => { setError(''); setForgotNotice(false); }}
+            onInput={() => setError('')}
           >
             {signup && (
               <label className="block space-y-1.5">
@@ -271,46 +284,6 @@ export default function AuthPage({ signup = false }: { signup?: boolean }) {
                   />
                 </span>
               </label>
-            )}
-
-            {!signup ? (
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-xs">
-                <label className="inline-flex cursor-pointer items-center gap-2 text-slate-200 select-none">
-                  <input
-                    type="checkbox"
-                    checked={rememberMe}
-                    onChange={e => setRememberMe(e.target.checked)}
-                    className="size-4 rounded border-white/30 bg-white/10 accent-[#16c784]"
-                  />
-                  <span>Remember me</span>
-                </label>
-                <button
-                  type="button"
-                  onClick={() => setForgotNotice(v => !v)}
-                  className="glass-auth-link-btn"
-                >
-                  Forgot password?
-                </button>
-              </div>
-            ) : (
-              <label className="flex cursor-pointer items-start gap-2.5 pt-0.5 text-xs leading-snug text-slate-200 select-none">
-                <input
-                  type="checkbox"
-                  checked={termsAccepted}
-                  onChange={e => { setTermsAccepted(e.target.checked); if (error) setError(''); }}
-                  className="mt-0.5 size-4 shrink-0 rounded border-white/30 bg-white/10 accent-[#16c784]"
-                />
-                <span>
-                  I agree to the{' '}
-                  <span className="font-semibold text-[#6ee7b7]">Terms of Service &amp; Privacy Policy</span>
-                </span>
-              </label>
-            )}
-
-            {forgotNotice && (
-              <p role="status" className="rounded-xl border border-emerald-400/35 bg-emerald-500/12 px-3.5 py-2.5 text-xs leading-relaxed text-emerald-100">
-                Password reset isn’t configured on this server yet. Contact your Krikbuzz Live administrator for assistance.
-              </p>
             )}
 
             {error && (

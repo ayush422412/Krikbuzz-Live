@@ -146,10 +146,15 @@ function PreferenceControl({ matchId, completed, compact }: { matchId: string; c
         data-active={active}
         disabled={busy || (!!manager && !active && (completed || !key || permission === 'denied'))}
         onClick={() => manager ? void toggle() : setAttempt(value => value + 1)}>
-        {compact ? <><span aria-hidden="true">{active ? '🔔' : '🔕'}</span> {busy ? 'Checking alerts…' : active ? 'Wicket alerts on' : 'Wicket alerts'}</>
+        {compact ? <><span aria-hidden="true">{active ? '🔔' : '🔕'}</span> {busy ? 'Checking alerts…' : !manager ? 'Retry alerts' : active ? 'Wicket alerts on' : 'Wicket alerts'}</>
           : !manager && !busy ? 'Retry' : active ? 'Unsubscribe' : 'Subscribe to wicket alerts'}
       </button>
-      {compact && message && <span role="status" className="sr-only">{message}</span>}
+      {compact && message && <span role="status" className="block text-xs text-slate-300">{message}</span>}
+      {compact && !message && !busy && !active && !config.isFetching && (!key || permission === 'denied') && (
+        <span role="status" className="block text-xs text-slate-300">
+          {permission === 'denied' ? 'Allow notifications in browser settings.' : 'Wicket alerts unavailable.'}
+        </span>
+      )}
     </section>
   );
 }

@@ -86,7 +86,7 @@ function Simulator({ id, failure, close }: { id: string; failure: Failure; close
           </div>
         )}
 
-        <div className="flex flex-wrap items-center gap-2.5 pt-1">
+        <div className="grid grid-cols-2 gap-2.5 pt-1 sm:flex sm:flex-wrap sm:items-center">
           {(Object.keys(actions) as SimulatorAction[]).map(action => (
             <button
               key={action}
@@ -154,7 +154,7 @@ export default function Admin() {
 
       <HomeNavbar />
 
-      <main className="relative z-20 mx-auto w-full max-w-[1260px] flex-1 px-4 pt-5 pb-16 sm:px-6 sm:pt-7">
+      <main className="relative z-20 mx-auto w-full max-w-[1380px] flex-1 px-3 pt-5 pb-16 sm:px-6 sm:pt-7">
         {denied ? (
           <section className="glass-panel">
             <p role="alert" className="text-sm text-rose-200">

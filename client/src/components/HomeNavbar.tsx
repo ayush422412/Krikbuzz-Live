@@ -1,10 +1,8 @@
 import { useDispatch, useSelector } from 'react-redux';
-import { Link, NavLink, useMatch } from 'react-router';
+import { Link, NavLink } from 'react-router';
 import type { AppDispatch, RootState } from '../app/store';
 import { logout } from '../features/auth/authSlice';
 import { toggleTheme } from '../features/example/exampleSlice';
-import { useScoreboardQuery } from '../services/matchApi';
-import WicketAlerts from './WicketAlerts';
 
 function GlossyBallIcon({ size = 30 }: { size?: number }) {
   return (
@@ -67,11 +65,6 @@ function ShieldIcon({ className }: { className?: string }) {
 }
 
 export default function HomeNavbar() {
-  const centre = useMatch('/matches/:id');
-  const matchId = centre?.params.id;
-  const scoreboard = useScoreboardQuery(matchId && matchId !== 'demo' ? matchId : '', {
-    skip: !matchId || matchId === 'demo',
-  });
   const dispatch = useDispatch<AppDispatch>();
   const user = useSelector((state: RootState) => state.auth.user);
   const dark = useSelector((state: RootState) => state.example.darkMode);
@@ -85,29 +78,22 @@ export default function HomeNavbar() {
     .join('');
 
   return (
-    <header className="relative z-30 mx-auto w-full max-w-[1260px] px-3 pt-4 sm:px-6 sm:pt-6">
-      <div className="home-glass-nav flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 rounded-2xl px-4 py-2.5 sm:rounded-full sm:px-5 lg:flex-nowrap lg:py-2">
-        {/* Brand + Wicket Alerts */}
-        <div className="flex shrink-0 items-center gap-3">
-          <Link to={admin ? '/admin' : '/'} className="flex shrink-0 items-center gap-2.5 text-lg font-extrabold tracking-tight text-white">
-            <GlossyBallIcon size={30} />
+    <header className="relative z-30 mx-auto w-full max-w-[1380px] px-3 pt-3 sm:px-6 sm:pt-5">
+      <div className="home-glass-nav flex items-center justify-between gap-2 rounded-2xl px-3 py-2 sm:gap-4 sm:rounded-full sm:px-5">
+        {/* Brand */}
+        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+          <Link to={admin ? '/admin' : '/'} className="flex shrink-0 items-center gap-2 text-base font-extrabold tracking-tight text-white sm:gap-2.5 sm:text-lg">
+            <GlossyBallIcon size={26} />
             <span className="leading-none">
               Krikbuzz <span className="text-[#c5ff64]">Live</span>
             </span>
           </Link>
-          {scoreboard.currentData && (
-            <WicketAlerts
-              compact
-              matchId={scoreboard.currentData.match.publicId || scoreboard.currentData.match._id}
-              completed={scoreboard.currentData.match.status === 'COMPLETED'}
-            />
-          )}
         </div>
 
-        {/* Center Pills */}
+        {/* Center Pills (tablet md+ & desktop; mobile uses MobileBottomNav for fans) */}
         <nav
           aria-label="Main"
-          className="order-last flex w-full items-center justify-center gap-1 border-t border-white/10 pt-2 lg:order-none lg:w-auto lg:translate-x-5 lg:gap-1.5 lg:border-0 lg:pt-0"
+          className="hidden items-center justify-center gap-1 md:flex lg:gap-1.5"
         >
           {!admin && (
             <>
@@ -134,7 +120,7 @@ export default function HomeNavbar() {
         </nav>
 
         {/* Right Controls */}
-        <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
           {/* Theme toggle pill (moon / sun) */}
           <button
             type="button"
@@ -161,7 +147,7 @@ export default function HomeNavbar() {
             <span className="grid size-8 shrink-0 place-items-center rounded-full border border-white/30 bg-gradient-to-br from-sky-200 to-emerald-100 text-[11px] font-extrabold text-[#10261d] shadow-inner">
               {initials}
             </span>
-            <div className="hidden leading-tight sm:block">
+            <div className="hidden leading-tight lg:block">
               <p className="max-w-[116px] truncate text-xs font-bold text-white">{user?.name || 'User Name'}</p>
               <p className="text-[10px] capitalize text-white/65">{user?.role || 'fan'}</p>
             </div>
@@ -171,10 +157,11 @@ export default function HomeNavbar() {
           <button
             type="button"
             onClick={() => dispatch(logout())}
+            aria-label="Log out"
             className="home-logout-btn"
           >
-            <span>Log out</span>
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <span className="hidden sm:inline">Log out</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
               <path d="m10 17 5-5-5-5M15 12H3" />
             </svg>
