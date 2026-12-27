@@ -57,7 +57,7 @@ before(async () => {
   const address = server.address();
   assert(address && typeof address !== 'string');
   url = 'http://127.0.0.1:' + address.port;
-  const password = randomUUID();
+  const password = 'Aa1!' + randomUUID();
   const signup = async (email: string) => request('/api/auth/signup', 201, undefined, {
     name: 'Tester', email, password,
   });
@@ -111,7 +111,7 @@ test('signup and login share a limit for the same peer address', async () => {
       if (slot.status === 'reserved') releases.push(slot.release);
     }
     await request('/api/auth/signup', 429, undefined, {
-      name: 'Limited', email: randomUUID() + '@example.org', password: randomUUID(),
+      name: 'Limited', email: randomUUID() + '@example.org', password: 'Aa1!' + randomUUID(),
     });
     await request('/api/auth/login', 429, undefined, { email: 'fan@example.org', password: 'password' });
   } finally {
@@ -125,13 +125,13 @@ test('development bootstrap is idempotent and production requires explicit crede
   await assert.rejects(bootstrapAdmin({ NODE_ENV: 'production' }));
   await assert.rejects(bootstrapAdmin({ NODE_ENV: 'production', ADMIN_EMAIL: email, ADMIN_PASSWORD: 'Admin@12345' }));
   await Promise.all([bootstrapAdmin(dev), bootstrapAdmin(dev)]);
-  await bootstrapAdmin({ ...dev, ADMIN_PASSWORD: randomUUID() });
+  await bootstrapAdmin({ ...dev, ADMIN_PASSWORD: 'Aa1!' + randomUUID() });
   assert.equal(await User.countDocuments({ email }), 1);
-  const login = await request('/api/auth/login', 200, undefined, { email, password: 'Admin@12345' });
+  const login = await request('/api/auth/login', 200, undefined, { email, password: 'Admin@12345Live!' });
   assert.equal(login.user.role, 'admin');
   assert(!('password' in login.user));
   await assert.rejects(bootstrapAdmin({ ...dev, ADMIN_EMAIL: 'fan@example.org' }));
-  const override = { NODE_ENV: 'production', ADMIN_EMAIL: randomUUID() + '@example.org', ADMIN_PASSWORD: randomUUID() };
+  const override = { NODE_ENV: 'production', ADMIN_EMAIL: randomUUID() + '@example.org', ADMIN_PASSWORD: 'Aa1!' + randomUUID() };
   await bootstrapAdmin(override);
   await request('/api/auth/login', 401, undefined, { email: override.ADMIN_EMAIL, password: randomUUID() });
   await request('/api/auth/login', 200, undefined, { email: override.ADMIN_EMAIL, password: override.ADMIN_PASSWORD });

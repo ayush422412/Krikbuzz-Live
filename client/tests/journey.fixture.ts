@@ -43,11 +43,11 @@ async function run() {
     const el = await wait(() => doc().querySelector<HTMLAnchorElement>('a[href="' + href + '"]'), href);
     (el as HTMLAnchorElement).click();
   };
-  await form({ name: 'Browser Fan', email: 'browser-fan@example.org', password: 'JourneyPassword123',
-    confirm: 'JourneyPassword123' }, 'Create Account');
+  await form({ name: 'Browser Fan', email: 'browser-fan@example.org', password: 'JourneyPassword123!',
+    confirm: 'JourneyPassword123!' }, 'Create Account');
   await wait(() => path() === '/', 'home after signup');
   await logout();
-  await form({ email: 'browser-fan@example.org', password: 'JourneyPassword123' }, 'Sign In');
+  await form({ email: 'browser-fan@example.org', password: 'JourneyPassword123!' }, 'Sign In');
   await wait(() => path() === '/', 'home after login');
   await link('/matches/demo');
   await wait(() => doc().body.innerText.includes('Ball-by-ball feed'), 'live feed');

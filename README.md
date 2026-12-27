@@ -1,21 +1,59 @@
 # Krikbuzz Live
 
-Krikbuzz Live is a real-time cricket match centre. Fans can follow the score ball by ball, predict runs for an over, chat with other fans and ask questions about the match. There is also an admin dashboard for managing matches and the simulator.
+Krikbuzz Live is a live cricket match centre built for fans who want to follow a match from their phone. It updates the score as each ball is played and lets fans make over predictions, chat and ask questions about the match.
 
-## Tech stack
+**Live app:** [krikbuzz--live.duckdns.org](https://krikbuzz--live.duckdns.org)
 
-- React, TypeScript, Vite, Redux Toolkit and RTK Query
-- Express, MongoDB and Mongoose
-- Socket.IO and native WebSockets for live updates
-- Redis and BullMQ for shared updates and background jobs
-- OpenAI and Gemini for AI features
-- Docker Compose for local MongoDB and Redis
+## Screenshots
+
+### Home
+
+![Krikbuzz Live home page](screenshots/home.png)
+
+### Live match centre
+
+![India vs Australia live scoreboard, player figures and ball feed](screenshots/live-match.png)
+
+### Over predictions
+
+![The next-over prediction form](screenshots/predictions.png)
+
+### Fan leaderboard
+
+![All-time fan rankings](screenshots/leaderboard.png)
+
+### Admin dashboard
+
+![Admin match management dashboard](screenshots/admin.png)
+
+## What you can do
+
+- Follow the scoreboard, ball feed and individual batting and bowling figures.
+- Predict the next over's runs and see points update on the leaderboard.
+- Chat with other fans in the same match and ask questions using **Ask the match**.
+- Read short ball commentary and innings summaries.
+- Enable wicket notifications, use voice questions and view cached scorecards offline.
+- Use the admin dashboard to manage matches, teams, players and the simulator.
+
+### Try Demo
+
+Select **Try Demo** on the home page to open the shared India vs Australia simulation. The simulator generates deliveries at roughly three-second intervals. Everyone viewing Demo follows the same match, with its own chat, predictions and leaderboard. Demo is kept separate from the regular match lists.
+
+## Built with
+
+| Part | Tools |
+| --- | --- |
+| Frontend | React, TypeScript, Vite, Redux Toolkit, RTK Query, Tailwind CSS |
+| Backend | Node.js, Express, TypeScript, Mongoose |
+| Data | MongoDB and Redis |
+| Live updates | Socket.IO and WebSockets |
+| Background jobs | BullMQ |
+| AI services | OpenAI and Gemini |
+| Deployment | Docker Compose, Caddy, AWS EC2 and MongoDB Atlas |
 
 ## Run locally
 
-You need Node.js 24, npm and Docker with Compose.
-
-From the project folder, install the dependencies and copy the environment examples. These copy commands are for a first setup. Keep your existing `.env` files if you already have them.
+Install Node.js 24, npm and Docker with Compose first. Run the following from the project folder.
 
 ```powershell
 npm --prefix server ci
@@ -25,11 +63,15 @@ Copy-Item client/.env.example client/.env
 docker compose up -d --wait
 ```
 
-Generate a random JWT secret with the command below and put the result in `server/.env` as `JWT_SECRET`.
+The copy commands are for a fresh setup. Keep your existing environment files if you already have them.
+
+Generate a JWT secret and put the result in `server/.env` as `JWT_SECRET`.
 
 ```powershell
 node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 ```
+
+For the default Compose ports, set `MONGODB_URI=mongodb://localhost:27017/krikbuzz_live?directConnection=true` and `REDIS_URL=redis://localhost:6379` in `server/.env`. Check that `CORS_ORIGINS` includes the frontend address. The Compose file starts a local MongoDB replica set and Redis.
 
 Start the backend in one terminal.
 
@@ -43,64 +85,36 @@ Start the frontend in another terminal.
 npm run client
 ```
 
-Open the URL printed by Vite, usually `http://localhost:5173`. The default API health check is `http://localhost:5000/api/health`.
+Open the address printed by Vite, usually [http://localhost:5173](http://localhost:5173). The API health endpoint is [http://localhost:5000/api/health](http://localhost:5000/api/health).
 
-## Environment files
+## Admin login
 
-The examples are in `server/.env.example` and `client/.env.example`. Put your local values in the matching `.env` files. These files are ignored by Git.
+Use the [live app](https://krikbuzz--live.duckdns.org) login page.
 
-| Server setting | What it does |
+| Field | Value |
 | --- | --- |
-| `MONGODB_URI` | MongoDB connection. Transactions need a replica set, which Compose sets up locally. |
-| `REDIS_URL` | Redis connection for shared updates and jobs. |
-| `JWT_SECRET` | Private random secret, at least 32 bytes. |
-| `CORS_ORIGINS` | Allowed frontend origins. Update this if Vite uses a different port. |
-| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Optional local admin credentials. Both are required in production. |
-| `DEMO_ALWAYS_RUNNING` | Set to `true` to run Demo even when no fans are watching. Defaults to `false`. |
-| `OPENAI_API_KEY` | Used for chat moderation and Ask Match. |
-| `GEMINI_API_KEY` | Used for AI commentary and innings summaries. Commentary has a factual fallback without a key. |
-| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Needed for browser push notifications. Keep the private key on the server. |
+| Email | `admin@krikbuzz.example` |
+| Password | `Cricket!River82Mango` |
 
-The client uses `VITE_API_BASE_URL` to reach the API. Never put passwords or provider keys in client environment variables.
+## Configuration
 
-If the default ports are busy, set `MONGO_HOST_PORT` and `REDIS_HOST_PORT` in the root `.env` used by Compose. Update the server connection URLs to match. If you change the API port, also update `VITE_API_BASE_URL`.
+Keep server secrets in `server/.env` locally or `deploy/.env` on EC2. These files are ignored by Git.
 
-## Local test logins
-
-For development, the server creates this admin account if no custom admin credentials are set.
-
-- Email `admin@krikbuzz.local`
-- Password `Admin@12345`
-
-Use the login page to sign in as admin. If you set `ADMIN_EMAIL` and `ADMIN_PASSWORD`, use those values instead. Existing admin passwords are not reset on startup. Never use the default credentials in production.
-
-For a fan account, choose Create Account on the registration page. There is no default fan login. You can use a local test email such as `fan@example.com` and a password of your choice.
-
-## Try the app
-
-1. Register as a fan and select **Try Demo** from Home.
-2. Watch the shared India vs Australia score and ball feed.
-3. Make a prediction before the over starts, open Chat or use Ask Match.
-4. Check the match leaderboard after an over is scored.
-5. Log in as admin to create a match, manage squads and control the simulator.
-
-Demo is separate from the regular Matches lists. All viewers share the same simulation. By default it pauses after the configured idle period. Restart the backend after changing `DEMO_ALWAYS_RUNNING`.
-
-## Feature status
-
-| Feature | Status |
+| Setting | Purpose |
 | --- | --- |
-| Fan and admin login | Implemented and tested locally |
-| Live scoreboard and delivery replay | Implemented and tested locally |
-| Predictions and leaderboard | Implemented and tested locally |
-| Fan chat and moderation | Implemented, provider responses tested with controlled inputs |
-| AI commentary, Ask Match and innings summaries | Implemented, live provider quality and quotas still need checking |
-| Offline scorecards and PWA | Implemented, local browser checks passed |
-| Wicket push alerts and voice | Implemented, real device delivery and microphone input still need checking |
-| Redis updates across servers | Tested locally, production capacity still needs measurement |
-| AWS deployment | Planned |
+| `MONGODB_URI` | Database connection string |
+| `REDIS_URL` | Redis connection for live updates and jobs |
+| `JWT_SECRET` | Private random signing secret |
+| `CORS_ORIGINS` | Allowed frontend origins |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Credentials for the configured admin at startup |
+| `DEMO_ALWAYS_RUNNING` | Keeps the shared simulator running when enabled |
+| `OPENAI_API_KEY` | Enables AI chat moderation and Ask Match |
+| `GEMINI_API_KEY` | Enables AI commentary and innings summaries |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Web push configuration |
 
-## Tests
+The frontend uses `VITE_API_BASE_URL` from `client/.env`. Never put private keys in frontend variables. Admin passwords already stored in MongoDB do not change when the environment file changes.
+
+## Testing
 
 ```powershell
 npm --prefix server test
@@ -109,24 +123,44 @@ npm run typecheck
 npm run build
 ```
 
-Use disposable local MongoDB and Redis instances for tests. The server test runner has safeguards against production and unapproved remote services. More details on browser checks and local load results are in [PROJECT_PROGRESS.md](PROJECT_PROGRESS.md).
+Run tests against disposable local MongoDB and Redis instances. See [PROJECT_PROGRESS.md](PROJECT_PROGRESS.md) for the testing history and known limitations.
 
-## AI usage log
+## Deployment
 
-AI tools helped with planning, debugging and reviewing implementation ideas during development.
+The live app runs on one EC2 instance. Docker runs the frontend, API, Redis and background workers together. MongoDB is hosted in Atlas, and Caddy handles HTTPS.
 
-| Tool | How it was used |
+The [deployment guide](deploy/README.md) covers the environment file, DNS, Atlas network access and container commands. The [architecture guide](ARCHITECTURE.md) explains the data model and trade-offs.
+
+## Feature status
+
+| Feature | Status |
 | --- | --- |
-| ChatGPT / Codex | Architecture discussions, debugging, testing and code changes |
+| Authentication and roles | Implemented; live admin login verified |
+| Live scoring and reconnect replay | Implemented |
+| Predictions and leaderboard | Implemented |
+| Chat and moderation | Implemented; AI moderation depends on provider access |
+| Commentary, Ask Match and summaries | Implemented; AI output depends on provider availability |
+| PWA and offline scorecard | Implemented |
+| Wicket push and voice questions | Implemented; require browser permissions and configuration |
+| AWS deployment | Live on EC2; homepage and health endpoint verified |
+| Redis fan-out | Implemented; single EC2 deployment has no server failover |
+
+## AI usage
+
+AI tools helped during development with planning, debugging and reviewing code.
+
+| Tool | Use |
+| --- | --- |
+| ChatGPT / Codex | Architecture, code changes, debugging and tests |
 | Claude | Backend design and code review discussions |
 | Gemini | Cricket scoring scenarios, simulator ideas and UI suggestions |
 
-The application also uses AI at runtime for moderation, match questions, commentary and summaries. Provider keys stay on the backend. The generated output is checked against saved match data where applicable.
+At runtime, the app uses saved match data for questions, commentary and summaries. Commentary has a factual fallback when Gemini is unavailable. Provider keys stay on the server.
 
 ## Contributing
 
-If you find a bug, include the steps to reproduce it and the error you saw. For a pull request, explain the change and run the checks above.
+For a bug report, include the steps to reproduce it and the error message. For a pull request, describe the change and run the relevant tests.
 
 ## License
 
-No license has been specified yet. Ask the project owner before reusing or distributing the code.
+No license has been specified. Ask the project owner before reusing or distributing the code.

@@ -1,0 +1,12 @@
+{$SITE_ADDRESS} {
+  encode zstd gzip
+  @backend path /api/* /ws /ws-io*
+  handle @backend {
+    reverse_proxy 127.0.0.1:5000
+  }
+  handle {
+    root * /srv
+    try_files {path} /index.html
+    file_server
+  }
+}

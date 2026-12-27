@@ -268,7 +268,7 @@ test('two signed-in fans share moderated chat across servers with one quota per 
     const b = await setup(t, new BallBus(), channel);
     const match = await fixture();
     const other = await fixture();
-    const credentials = { email: randomUUID() + '@example.org', password: randomUUID() };
+    const credentials = { email: randomUUID() + '@example.org', password: 'Aa1!' + randomUUID() };
     const signup = await fetch('http://' + a.host + '/api/auth/signup', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...credentials, name: 'Reader' }),

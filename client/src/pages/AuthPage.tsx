@@ -5,6 +5,7 @@ import type { RootState } from '../app/store';
 import { useLoginMutation, useSignupMutation } from '../features/auth/authApi';
 import { setUser } from '../features/auth/authSlice';
 import { session } from '../features/auth/session';
+import { passwordRules } from '../features/auth/passwordRules';
 import homeHeroBg from '../assets/home-hero-bg.jpg';
 import homeBatter from '../assets/home-batter.jpg';
 
@@ -59,6 +60,15 @@ function FieldIcon({ type }: { type: 'user' | 'mail' | 'lock' }) {
   );
 }
 
+function RuleCheck({ label, met }: { label: string; met: boolean }) {
+  return (
+    <li className={'auth-rule' + (met ? ' auth-rule-met' : '')}>
+      <span className="auth-rule-icon" aria-hidden="true">{met ? '✓' : '○'}</span>
+      <span>{label}</span><span className="sr-only">{met ? ' met' : ' required'}</span>
+    </li>
+  );
+}
+
 export default function AuthPage({ signup = false }: { signup?: boolean }) {
   const dispatch = useDispatch();
   const user = useSelector((state: RootState) => state.auth.user);
@@ -72,6 +82,11 @@ export default function AuthPage({ signup = false }: { signup?: boolean }) {
 
   const [error, setError] = useState('');
   const [passwordVisible, setPasswordVisible] = useState(false);
+  const [signupPassword, setSignupPassword] = useState('');
+  const [signupEmail, setSignupEmail] = useState('');
+  const [emailTouched, setEmailTouched] = useState(false);
+  const emailIssue = !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(signupEmail.trim());
+  const [emailName, emailDomain] = signupEmail.trim().split('@');
 
   if (user) return <Navigate to={returnTo} replace />;
 
@@ -84,8 +99,12 @@ export default function AuthPage({ signup = false }: { signup?: boolean }) {
     const name = String(form.get('name') ?? '').trim();
 
     if (signup && !name) return setError('Enter your full name.');
+    if (!email.includes('@')) return setError('Enter a valid email address.');
     if (new TextEncoder().encode(password).length > 72) {
       return setError('Password must be at most 72 bytes. Some characters use more than one byte.');
+    }
+    if (signup && !passwordRules(password).every(rule => rule.met)) {
+      return setError('Use 8 or more characters with uppercase, lowercase, a number and a symbol.');
     }
     if (signup && password !== form.get('confirm')) return setError('Passwords do not match.');
 
@@ -105,10 +124,10 @@ export default function AuthPage({ signup = false }: { signup?: boolean }) {
       <img src={homeHeroBg} alt="" aria-hidden="true" className="glass-auth-bg" />
       <div aria-hidden="true" className="glass-auth-overlay" />
 
-      <div className="relative z-10 mx-auto grid min-h-svh w-full max-w-[1160px] grid-cols-1 items-center gap-6 px-4 py-6 sm:px-8 lg:grid-cols-[1.08fr_440px] lg:gap-10 lg:py-8">
+      <div className={'auth-layout relative z-10 mx-auto grid w-full max-w-[1160px] grid-cols-1 items-center px-4 sm:px-8 lg:grid-cols-[1.08fr_440px]' + (signup ? ' auth-layout-signup' : '')}>
         {/* Left photorealistic editorial showcase */}
         <section
-          className="glass-auth-showcase hidden min-h-[590px] flex-col justify-between p-8 lg:flex"
+          className="glass-auth-showcase hidden flex-col justify-between p-8 lg:flex"
           aria-label="Krikbuzz Live cricket"
         >
           <img
@@ -176,7 +195,7 @@ export default function AuthPage({ signup = false }: { signup?: boolean }) {
             </span>
           </div>
 
-          <div className="relative flex h-28 items-end overflow-hidden rounded-2xl border border-white/14 bg-[#08151b] p-4 sm:h-36 sm:p-5">
+          <div className="auth-mobile-art relative flex h-28 items-end overflow-hidden rounded-2xl border border-white/14 bg-[#08151b] p-4 sm:h-36 sm:p-5">
             <img
               src={homeBatter}
               alt=""
@@ -208,7 +227,7 @@ export default function AuthPage({ signup = false }: { signup?: boolean }) {
           </p>
 
           <form
-            className="mt-6 space-y-4"
+            className="auth-form mt-6 space-y-4"
             onSubmit={submit}
             aria-busy={busy}
             onInput={() => setError('')}
@@ -239,10 +258,24 @@ export default function AuthPage({ signup = false }: { signup?: boolean }) {
                   autoComplete="email"
                   placeholder="name@example.com"
                   required
+                  onChange={signup ? event => setSignupEmail(event.target.value) : undefined}
+                  onBlur={signup ? () => setEmailTouched(true) : undefined}
+                  onInvalid={signup ? () => setEmailTouched(true) : undefined}
+                  aria-describedby={signup ? 'signup-email-rules' : undefined}
+                  aria-invalid={signup && emailTouched && !!emailIssue ? true : undefined}
                   className="glass-auth-input"
                 />
               </span>
             </label>
+            {signup && (
+              <div>
+                <ul id="signup-email-rules" aria-label="Email requirements" className="auth-rules">
+                  <RuleCheck label="Email name" met={!!emailName && !/\s/.test(emailName)} />
+                  <RuleCheck label="@ symbol" met={signupEmail.includes('@')} />
+                  <RuleCheck label="Domain" met={!!emailDomain && !emailIssue} />
+                </ul>
+              </div>
+            )}
 
             <label className="block space-y-1.5">
               <span className="block text-xs font-semibold text-slate-200">Password</span>
@@ -254,6 +287,8 @@ export default function AuthPage({ signup = false }: { signup?: boolean }) {
                   placeholder="Enter your password"
                   required
                   minLength={signup ? 8 : undefined}
+                  onChange={signup ? event => setSignupPassword(event.target.value) : undefined}
+                  aria-describedby={signup ? 'signup-password-rules' : undefined}
                   autoComplete={signup ? 'new-password' : 'current-password'}
                   className="glass-auth-input !pr-16"
                 />
@@ -268,6 +303,14 @@ export default function AuthPage({ signup = false }: { signup?: boolean }) {
                 </button>
               </span>
             </label>
+
+            {signup && (
+              <ul id="signup-password-rules" aria-label="Password requirements" className="auth-rules">
+                {passwordRules(signupPassword).map(rule => (
+                  <RuleCheck key={rule.label} {...rule} />
+                ))}
+              </ul>
+            )}
 
             {signup && (
               <label className="block space-y-1.5">
@@ -307,7 +350,7 @@ export default function AuthPage({ signup = false }: { signup?: boolean }) {
             </button>
           </form>
 
-          <footer className="mt-6 border-t border-white/10 pt-4 text-center text-xs text-slate-300/85">
+          <footer className="auth-footer mt-6 border-t border-white/10 pt-4 text-center text-xs text-slate-300/85">
             {signup ? 'Already have an account?' : 'New to Krikbuzz Live?'}{' '}
             {!busy && (
               <Link

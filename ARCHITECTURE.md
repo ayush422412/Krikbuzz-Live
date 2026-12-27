@@ -4,7 +4,7 @@
 
 Krikbuzz Live has a React frontend and an Express backend. MongoDB stores the accounts, matches and deliveries. Redis helps backend instances share live updates and also handles queues, rate limits and short-lived caches. The backend runs the simulator and background workers too.
 
-## System diagram
+## Application diagram
 
 ```mermaid
 flowchart TD
@@ -33,7 +33,7 @@ flowchart TD
   Other <-->|HTTP and replay reads| DB
 ```
 
-The diagram shows one backend instance. If we run more instances, they run the same application. Workers start with the backend process. The prediction worker checks MongoDB for overs that need scoring. Commentary, summaries and push notifications use BullMQ and Redis. Some internal calls are left out of the diagram, such as how the API sends saved chat messages to the socket hub.
+This diagram shows the application components and the Redis scaling path. The live EC2 deployment currently runs one backend. Workers start with the backend process. The prediction worker checks MongoDB for overs that need scoring. Commentary, summaries and push notifications use BullMQ and Redis. Some internal calls, such as chat broadcasting, are left out of the diagram.
 
 ## Data model
 
@@ -83,7 +83,7 @@ The web app uses Socket.IO at `/ws-io`. Native clients can use `/ws?matchId=<id>
 
 ## Shared Demo
 
-The `demo` public ID opens the current India vs Australia simulation. Everyone watching shares the same score, chat and predictions. By default, the simulator pauses after a period with no viewers. Set `DEMO_ALWAYS_RUNNING=true` to keep it running. When a Demo match finishes, `demo` points to the next match. Only a limited number of completed rounds are kept.
+The `demo` public ID opens the current India vs Australia simulation. Everyone watching shares the same score, chat and predictions. The example local configuration allows the simulator to pause after a period with no viewers. The EC2 configuration sets `DEMO_ALWAYS_RUNNING=true`. When a Demo match finishes, `demo` points to the next match. Only a limited number of completed rounds are kept.
 
 ## Design trade-offs
 
@@ -99,12 +99,65 @@ The `demo` public ID opens the current India vs Australia simulation. Everyone w
 
 ## Security boundaries
 
-The API verifies JWTs and checks the user's current role in MongoDB. New signups get a fan account, and the server checks admin permissions before allowing changes. The API also validates input, limits requests and sets CORS and security headers. Provider keys, JWT secrets and push private keys stay on the server. If we deploy behind a load balancer, we need to configure which proxies we trust.
+The API verifies JWTs and checks the user's current role in MongoDB. New signups get a fan account, and the server checks admin permissions before allowing changes. The API also validates input, limits requests and sets CORS and security headers. Provider keys, JWT secrets and push private keys stay on the server. The EC2 container trusts its local Caddy proxy. If a load balancer is added, the trusted proxy configuration must be reviewed.
 
-## Deployment and scaling
+## Live deployment on AWS
 
-We plan to deploy on AWS. The hosting services and final setup are still undecided. For local development, Docker Compose starts MongoDB and Redis. The deployed app will need persistent storage, MongoDB transactions, Redis, HTTPS and WebSocket support. Secrets, allowed origins and trusted proxies will also need to be configured.
+The live app is available at [krikbuzz--live.duckdns.org](https://krikbuzz--live.duckdns.org). It runs on one EC2 instance using Docker Compose. MongoDB is hosted separately in Atlas.
 
-A local test delivered seven balls to 50 WebSocket clients across two Redis-backed hubs in one process with zero errors and 48 ms p95 latency. Separate tests exercised two backend processes.
+```mermaid
+flowchart TD
+  Browser[Fan or admin browser] -->|Hostname lookup| DNS[DuckDNS]
+  Browser -->|HTTPS / WebSocket| Caddy
+  DNS -.->|Resolves to public IP| Caddy
+  subgraph EC2[AWS EC2 instance]
+    subgraph Container[Docker container]
+      Caddy[Caddy on ports 80 and 443]
+      Static[Built React files]
+      API[Node.js / Express API and socket hub]
+      Workers[Simulator and background workers]
+      Redis[(Local Redis)]
+      Caddy --> Static
+      Caddy -->|/api, /ws, /ws-io| API
+      API <--> Workers
+      API <--> Redis
+      Workers <--> Redis
+    end
+    Data[(Docker volumes)]
+    Redis --> Data
+    Caddy -->|Certificates| Data
+    API -->|Uploaded images| Data
+  end
+  API <--> Atlas[(MongoDB Atlas)]
+  Workers <--> Atlas
+  Workers --> AI[AI provider APIs]
+  Workers --> Push[Browser push services]
+  API --> AI
+```
 
-See [README.md](README.md) for local setup and [PROJECT_PROGRESS.md](PROJECT_PROGRESS.md) for verification results and remaining deployment checks.
+### How a request reaches the app
+
+1. DuckDNS resolves the hostname to the EC2 public IP.
+2. Caddy handles HTTPS and serves the built React app. It forwards API and socket traffic to Node.js on port 5000 inside the container.
+3. The backend reads and writes match data in Atlas. Redis runs on the container's loopback interface for live distribution, caching and job queues.
+4. The simulator saves deliveries before publishing updates. Background workers handle commentary, summaries and push notifications.
+
+Compose exposes ports 80 and 443. SSH access should be restricted to the operator's IP. The API port, Redis and MongoDB do not need public inbound rules on EC2.
+
+### Storage and configuration
+
+The `app-data` volume holds Redis data, uploads and Caddy's certificate data. The `caddy-config` volume holds Caddy configuration state. Match records and accounts remain in Atlas when the container is rebuilt.
+
+The server reads its settings from `deploy/.env`. Keep this file outside Git. It contains the Atlas connection string, JWT secret, admin settings and any AI or push credentials. Atlas must allow the EC2 outbound IP. If the EC2 public IP changes, update DNS and the Atlas access list.
+
+See [deploy/README.md](deploy/README.md) for setup and rebuild commands. The container has a health check, and the public API can be checked at [/api/health](https://krikbuzz--live.duckdns.org/api/health).
+
+### Scaling and limitations
+
+The current deployment has one EC2 instance and one container. A host failure interrupts the app until it is restored. Redis and the workers share the instance's CPU and memory with the API.
+
+The Redis adapter supports fan-out between backend instances. Scaling out would require a load balancer with WebSocket support, multiple app instances, shared Redis and shared storage for uploads. Simulator ownership is coordinated through MongoDB leases. Workers or Redis can move to separate services if measurements show resource pressure.
+
+A local test delivered seven balls to 50 WebSocket clients across two Redis-backed hubs in one process with zero errors and 48 ms p95 latency. Separate tests exercised two backend processes. These results describe the local test environment.
+
+See [README.md](README.md) for local setup and [PROJECT_PROGRESS.md](PROJECT_PROGRESS.md) for verification results.

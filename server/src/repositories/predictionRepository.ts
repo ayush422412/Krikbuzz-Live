@@ -96,7 +96,7 @@ export async function rankings(matchId: Types.ObjectId | null, page: number, lim
     { $match: matchId ? { matchId, status: 'scored' } : { status: 'scored' } },
     { $group: totals },
     ...(!matchId ? [
-      { $unionWith: archive },
+      { $unionWith: { coll: archive, pipeline: [] } },
       { $group: {
         _id: '$_id', points: { $sum: '$points' },
         exactPredictions: { $sum: '$exactPredictions' }, predictionsScored: { $sum: '$predictionsScored' },

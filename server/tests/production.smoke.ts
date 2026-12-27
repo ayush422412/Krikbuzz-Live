@@ -10,7 +10,7 @@ const uri = new URL(process.env.TEST_MONGODB_URI || process.env.MONGODB_URI || '
 assert(['localhost', '127.0.0.1', '[::1]'].includes(uri.hostname), 'Smoke test requires local MongoDB');
 const db = 'smoke_test_' + randomUUID().replaceAll('-', '');
 uri.pathname = '/' + db;
-const password = randomUUID();
+const password = 'Aa1!' + randomUUID();
 const child = fork(new URL('./fixtures/compiledBackend.ts', import.meta.url), [], {
   execArgv: [], env: {
     ...process.env, NODE_ENV: 'production', PORT: '0', MONGODB_URI: uri.href,

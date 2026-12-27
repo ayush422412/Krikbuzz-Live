@@ -62,7 +62,7 @@ test('fan, admin and reconnect journeys use one persisted Demo', { timeout: 4500
       await delay(20);
     }
   }
-  const password = 'JourneyPassword123';
+  const password = 'JourneyPassword123!';
   const signup = (name: string) => request('/auth/signup', 201, {
     name, email: name.toLowerCase() + '@example.org', password,
   });

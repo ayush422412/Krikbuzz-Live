@@ -5,7 +5,7 @@ import { hashPassword } from './authService.ts';
 export async function bootstrapAdmin(env = process.env) {
   const dev = env.NODE_ENV === 'development';
   if (!dev && env.NODE_ENV !== 'production' && !env.ADMIN_EMAIL && !env.ADMIN_PASSWORD) return;
-  const fallback = 'Admin@12345';
+  const fallback = 'Admin@12345Live!';
   const input = signupSchema.safeParse({
     name: 'Krikbuzz Admin',
     email: env.ADMIN_EMAIL || (dev ? 'admin@krikbuzz.local' : undefined),
