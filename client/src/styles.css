@@ -873,6 +873,49 @@
   margin-top: 12px;
   padding-top: 10px;
 }
+
+.app-status-float {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100vw - 16px);
+  padding: 6px 12px 6px 5px;
+  border: 1px solid rgba(255,255,255,.18);
+  border-radius: 999px;
+  background: rgba(15,29,36,.92);
+  color: white;
+  font-size: 12px;
+  box-shadow: 0 8px 25px rgba(0,0,0,.3);
+  backdrop-filter: blur(12px);
+}
+.app-status-float .app-status-grip {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #b9c9c7;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.app-status-float .app-status-grip:active { cursor: grabbing; }
+.app-status-float button:not(.app-status-grip) {
+  border: 0;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-weight: 700;
+}
+.app-status-float .app-status-install { background: #c4f86b; color: #102116; }
+.app-status-float .app-status-install:hover { background: #d5ff85; }
+.app-status-float .app-status-update { background: rgba(255,255,255,.15); color: #c4f86b; }
+
 @media (max-width: 63.999rem) {
   .auth-layout-signup .auth-mobile-art { display: none; }
   .auth-layout-signup > .space-y-3 > :not(:first-child) { margin-block-start: 0; }
@@ -884,6 +927,44 @@
   .auth-layout-signup .glass-auth-input { height: 42px; }
   .auth-layout-signup .glass-auth-submit { min-height: 44px; }
   .auth-layout-signup .auth-rules { gap: 2px 9px; line-height: 16px; }
+}
+@media (max-width: 47.999rem) {
+  .home-landing {
+    min-height: 100dvh;
+    padding-bottom: calc(56px + env(safe-area-inset-bottom));
+    box-sizing: border-box;
+  }
+  .home-landing > .home-landing-main {
+    display: flex;
+    padding: 12px 16px;
+    min-height: 0;
+  }
+  .home-landing .home-hero-card {
+    min-height: 0;
+    width: 100%;
+  }
+  .home-landing .home-landing-card-content {
+    min-height: clamp(150px, 43dvh, 350px);
+    padding: clamp(18px, 5vw, 28px);
+  }
+  .auth-layout-signup {
+    min-height: 100dvh;
+    padding: 12px 14px max(12px, env(safe-area-inset-bottom));
+    gap: 12px;
+    align-content: center;
+  }
+  .auth-layout-signup > .space-y-3,
+  .auth-layout-signup .glass-auth-card {
+    width: 100%;
+    max-width: none;
+  }
+  .auth-layout-signup .glass-auth-card {
+    padding: clamp(18px, 5vw, 26px);
+    border-radius: 22px;
+  }
+  .auth-layout-signup .auth-form { gap: clamp(7px, 1.5dvh, 13px); }
+  .auth-layout-signup .glass-auth-input { font-size: 16px; }
+  .app-status-float { bottom: calc(68px + env(safe-area-inset-bottom)); right: 12px; }
 }
 @media (max-width: 24rem) {
   .auth-layout-signup .glass-auth-card { padding: 16px; border-radius: 20px; }
@@ -1005,6 +1086,127 @@
 .glass-auth-link-btn:hover {
   color: #a7f3d0;
   text-decoration: underline;
+}
+
+/* Form details shared by sign-in and registration. */
+.auth-layout .glass-auth-card {
+  border-color: rgba(205, 233, 222, .2);
+  box-shadow: 0 24px 60px -26px rgba(0, 0, 0, .8), inset 0 1px 0 rgba(255, 255, 255, .1);
+}
+.auth-layout .auth-form label > span:first-child {
+  color: #d3e1dd;
+  font-weight: 600;
+  letter-spacing: .015em;
+}
+.auth-layout .glass-auth-input {
+  border-color: rgba(185, 211, 203, .22);
+  background: rgba(6, 17, 21, .72);
+  border-radius: 10px;
+}
+.auth-layout .glass-auth-input::placeholder { color: #849792; }
+.auth-layout .glass-auth-input:hover { border-color: rgba(185, 211, 203, .4); }
+.auth-layout .glass-auth-input:focus {
+  border-color: #58d7a7;
+  background: rgba(8, 21, 24, .9);
+  box-shadow: 0 0 0 3px rgba(52, 211, 153, .15);
+}
+.auth-layout .auth-form label:focus-within > span:first-child { color: #8ce6bd; }
+.auth-layout .glass-auth-toggle {
+  background: rgba(139, 218, 181, .09);
+  color: #91e4bb;
+  padding: 5px 8px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.auth-layout .glass-auth-submit {
+  border-radius: 10px;
+  background: linear-gradient(100deg, #36d39a, #45cf83);
+  box-shadow: 0 6px 16px -8px rgba(34, 197, 124, .65);
+  font-weight: 750;
+}
+.auth-layout .auth-footer { border-color: rgba(205, 233, 222, .14); }
+.auth-layout .auth-footer a { text-underline-offset: 3px; }
+.app-status-float {
+  gap: 5px;
+  padding: 3px 8px 3px 3px;
+  font-size: 11px;
+}
+.app-status-float .app-status-grip { width: 20px; height: 26px; }
+.app-status-float .app-status-grip svg { width: 12px; height: 16px; }
+.app-status-float button:not(.app-status-grip) { padding: 4px 8px; font-size: 11px; }
+
+.auth-layout:not(.auth-layout-signup) .glass-auth-card > p:first-child {
+  margin-bottom: 6px;
+}
+.auth-layout:not(.auth-layout-signup) .glass-auth-card > p:nth-of-type(2) {
+  margin-top: 8px;
+}
+.auth-layout:not(.auth-layout-signup) .auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 22px;
+}
+.auth-layout:not(.auth-layout-signup) .auth-form > * { margin-block: 0; }
+.auth-layout:not(.auth-layout-signup) .auth-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.auth-layout:not(.auth-layout-signup) .auth-footer { margin-top: 20px; padding-top: 14px; }
+@media (max-width: 47.999rem) {
+  .auth-layout:not(.auth-layout-signup) .auth-form { gap: 12px; margin-top: 16px; }
+  .auth-layout:not(.auth-layout-signup) .auth-form label { gap: 5px; }
+  .auth-layout:not(.auth-layout-signup) .auth-footer { margin-top: 14px; padding-top: 10px; }
+}
+@media (max-width: 47.999rem) and (max-height: 600px) {
+  .auth-layout:not(.auth-layout-signup) .auth-form { gap: 10px; margin-top: 12px; }
+  .auth-layout:not(.auth-layout-signup) .auth-footer { margin-top: 10px; padding-top: 8px; }
+}
+@media (max-width: 47.999rem) {
+  .auth-layout:not(.auth-layout-signup) .auth-mobile-art {
+    display: flex;
+    height: clamp(68px, 12dvh, 112px);
+    padding: 12px 14px;
+    border-radius: 14px;
+  }
+  .auth-layout:not(.auth-layout-signup) > .space-y-3 > :not(:first-child) {
+    margin-block-start: 8px;
+  }
+  .auth-layout:not(.auth-layout-signup) .auth-mobile-art p {
+    font-size: clamp(14px, 4vw, 20px);
+    line-height: 1.2;
+  }
+}
+@media (max-width: 47.999rem) {
+  .auth-layout-signup .glass-auth-input::placeholder {
+    font-size: 13px;
+  }
+  #root:has(.glass-auth-shell) .app-status-float {
+    bottom: max(10px, env(safe-area-inset-bottom));
+  }
+  #root:has(.app-status-float) .auth-layout-signup {
+    padding-bottom: calc(44px + env(safe-area-inset-bottom));
+    padding-top: 8px;
+    align-content: center;
+  }
+}
+@media (max-width: 47.999rem) {
+  .auth-layout:not(.auth-layout-signup) {
+    align-content: start;
+    padding-top: max(20px, env(safe-area-inset-top));
+    gap: 14px;
+  }
+  .auth-layout:not(.auth-layout-signup) > .space-y-3 > :not(:first-child) {
+    margin-block-start: 12px;
+  }
+  .auth-layout:not(.auth-layout-signup) .glass-auth-input::placeholder {
+    font-size: 13px;
+  }
+}
+@media (max-width: 47.999rem) and (max-height: 600px) {
+  .auth-layout:not(.auth-layout-signup) { padding-top: max(12px, env(safe-area-inset-top)); gap: 10px; }
+  .auth-layout:not(.auth-layout-signup) > .space-y-3 > :not(:first-child) { margin-block-start: 8px; }
 }
 
 /* Match Centre glass components */
@@ -1247,6 +1449,62 @@
   border-color: #16A36A;
   background: #ecfdf5;
   color: #065f46;
+}
+
+/* Keep both authentication forms within the phone viewport at normal text size. */
+@media (max-width: 47.999rem) {
+  .auth-layout {
+    min-height: 100svh;
+    min-height: 100dvh;
+    align-content: center;
+    gap: 10px;
+    padding: max(10px, env(safe-area-inset-top)) 14px max(10px, env(safe-area-inset-bottom));
+  }
+  .auth-layout > .space-y-3 {
+    width: 100%;
+    max-width: 440px;
+    margin-inline: auto;
+  }
+  .auth-layout .auth-mobile-art { display: none; }
+  .auth-layout .glass-auth-card {
+    width: 100%;
+    max-width: 440px;
+    padding: clamp(14px, 4vw, 22px);
+    border-radius: 20px;
+  }
+  .auth-layout .glass-auth-card > p {
+    font-size: 12px;
+    line-height: 1.4;
+  }
+  .auth-layout .glass-auth-card h1 {
+    margin-top: 4px;
+    font-size: clamp(24px, 6.5vw, 30px);
+    line-height: 1.15;
+  }
+  .auth-layout .auth-form {
+    display: flex;
+    flex-direction: column;
+    margin-top: 12px;
+    gap: 8px;
+  }
+  .auth-layout .auth-form > * { margin-block: 0; }
+  .auth-layout .auth-form label { display: flex; flex-direction: column; gap: 4px; }
+  .auth-layout .auth-form label > * { margin-block: 0; }
+  .auth-layout .auth-form label > span:first-child { font-size: 11px; line-height: 15px; }
+  .auth-layout .glass-auth-input { height: 40px; font-size: 16px; }
+  .auth-layout .auth-rules { gap: 1px 8px; font-size: 10px; line-height: 14px; }
+  .auth-layout .auth-rule .auth-rule-icon { width: 11px; height: 13px; }
+  .auth-layout .glass-auth-submit { min-height: 42px; font-size: 14px; }
+  .auth-layout .auth-footer { margin-top: 9px; padding-top: 8px; font-size: 11px; }
+}
+@media (max-width: 47.999rem) and (max-height: 600px) {
+  .auth-layout { gap: 6px; padding-block: 8px; }
+  .auth-layout .glass-auth-card { padding: 12px 14px; }
+  .auth-layout .glass-auth-card > p { display: none; }
+  .auth-layout .glass-auth-card h1 { margin-top: 0; font-size: 24px; }
+  .auth-layout .auth-form { margin-top: 9px; gap: 6px; }
+  .auth-layout .glass-auth-input { height: 38px; }
+  .auth-layout .auth-footer { margin-top: 7px; padding-top: 6px; }
 }
 [data-theme=dark] .mc-chip-btn {
   border-color: #334155;

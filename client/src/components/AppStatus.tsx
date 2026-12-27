@@ -1,4 +1,86 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+
+type Position = { x: number; y: number };
+const positionKey = 'krikbuzz-status-position';
+
+function readPosition(): Position | null {
+  try {
+    const value = JSON.parse(localStorage.getItem(positionKey) ?? 'null');
+    return value && Number.isFinite(value.x) && Number.isFinite(value.y) ? value : null;
+  } catch { return null; }
+}
+
+function MovableStatus({ children }: { children: ReactNode }) {
+  const element = useRef<HTMLElement>(null);
+  const drag = useRef<{ pointer: number; dx: number; dy: number } | null>(null);
+  const [position, setPosition] = useState<Position | null>(readPosition);
+
+  function clamp(point: Position): Position {
+    const rect = element.current?.getBoundingClientRect();
+    return {
+      x: Math.max(8, Math.min(point.x, window.innerWidth - (rect?.width ?? 0) - 8)),
+      y: Math.max(8, Math.min(point.y, window.innerHeight - (rect?.height ?? 0) - 8)),
+    };
+  }
+
+  useEffect(() => {
+    if (position) {
+      try { localStorage.setItem(positionKey, JSON.stringify(position)); } catch { /* storage unavailable */ }
+    }
+  }, [position]);
+
+  useEffect(() => {
+    function fit() {
+      setPosition(previous => {
+        if (!previous) return previous;
+        const next = clamp(previous);
+        return next.x === previous.x && next.y === previous.y ? previous : next;
+      });
+    }
+    fit();
+    const observer = new ResizeObserver(fit);
+    if (element.current) observer.observe(element.current);
+    window.addEventListener('resize', fit);
+    return () => { observer.disconnect(); window.removeEventListener('resize', fit); };
+  }, []);
+
+  function start(event: PointerEvent<HTMLButtonElement>) {
+    if (event.button !== 0 || !element.current) return;
+    const rect = element.current.getBoundingClientRect();
+    drag.current = { pointer: event.pointerId, dx: event.clientX - rect.left, dy: event.clientY - rect.top };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+  function move(event: PointerEvent<HTMLButtonElement>) {
+    if (drag.current?.pointer !== event.pointerId) return;
+    setPosition(clamp({ x: event.clientX - drag.current.dx, y: event.clientY - drag.current.dy }));
+  }
+  function end() { drag.current = null; }
+  function keyboard(event: KeyboardEvent<HTMLButtonElement>) {
+    const directions: Record<string, Position> = {
+      ArrowLeft: { x: -20, y: 0 }, ArrowRight: { x: 20, y: 0 },
+      ArrowUp: { x: 0, y: -20 }, ArrowDown: { x: 0, y: 20 },
+    };
+    const delta = directions[event.key];
+    const rect = element.current?.getBoundingClientRect();
+    if (!delta || !rect) return;
+    event.preventDefault();
+    setPosition(clamp({ x: rect.left + delta.x, y: rect.top + delta.y }));
+  }
+  return (
+    <aside ref={element} aria-label="Application status"
+      className="app-status-float"
+      style={position ? { left: position.x, top: position.y, right: 'auto', bottom: 'auto' } : undefined}>
+      <button type="button" className="app-status-grip" aria-label="Move status control. Use arrow keys to reposition."
+        title="Drag to move" onPointerDown={start} onPointerMove={move}
+        onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end} onKeyDown={keyboard}>
+        <svg width="16" height="20" viewBox="0 0 16 20" fill="currentColor" aria-hidden="true">
+          {[5, 10, 15].map(y => <g key={y}><circle cx="5" cy={y} r="1.5" /><circle cx="11" cy={y} r="1.5" /></g>)}
+        </svg>
+      </button>
+      {children}
+    </aside>
+  );
+}
 
 interface InstallEvent extends Event {
   prompt(): Promise<void>;
@@ -100,10 +182,7 @@ export default function AppStatus() {
   }
 
   return (
-    <aside
-      aria-label="Application status"
-      className="fixed right-4 bottom-4 z-50 flex flex-wrap items-center gap-2 rounded-full border border-white/15 bg-[#0f1d24]/85 px-3.5 py-2 text-xs text-white shadow-xl backdrop-blur-md"
-    >
+    <MovableStatus>
       <span role="status" className="inline-flex items-center gap-2">
         <span
           aria-hidden="true"
@@ -115,7 +194,7 @@ export default function AppStatus() {
       {online && install && (
         <button
           type="button"
-          className="rounded-full bg-[#c4f86b] px-3 py-1 font-bold text-[#102116] transition hover:bg-[#d5ff85]"
+          className="app-status-install"
           onClick={promptInstall}
         >
           Install Krikbuzz
@@ -124,12 +203,12 @@ export default function AppStatus() {
       {online && update && (
         <button
           type="button"
-          className="rounded-full bg-white/15 px-3 py-1 font-bold text-[#c4f86b] underline underline-offset-2 hover:bg-white/25"
+          className="app-status-update"
           onClick={() => update.postMessage('activate-update')}
         >
           Update · Reload
         </button>
       )}
-    </aside>
+    </MovableStatus>
   );
 }

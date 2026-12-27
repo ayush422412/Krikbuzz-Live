@@ -4,6 +4,15 @@ Krikbuzz Live is a live cricket match centre built for fans who want to follow a
 
 **Live app:** [krikbuzz--live.duckdns.org](https://krikbuzz--live.duckdns.org)
 
+## Admin login
+
+Use the [live app](https://krikbuzz--live.duckdns.org) login page.
+
+| Field | Value |
+| --- | --- |
+| Email | `admin@krikbuzz.example` |
+| Password | `Cricket!River82Mango` |
+
 ## Screenshots
 
 ### Home
@@ -86,15 +95,6 @@ npm run client
 ```
 
 Open the address printed by Vite, usually [http://localhost:5173](http://localhost:5173). The API health endpoint is [http://localhost:5000/api/health](http://localhost:5000/api/health).
-
-## Admin login
-
-Use the [live app](https://krikbuzz--live.duckdns.org) login page.
-
-| Field | Value |
-| --- | --- |
-| Email | `admin@krikbuzz.example` |
-| Password | `Cricket!River82Mango` |
 
 ## Configuration
 

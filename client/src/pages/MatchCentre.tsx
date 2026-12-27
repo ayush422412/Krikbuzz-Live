@@ -17,20 +17,20 @@ import { matchApi, useBallsQuery, useScoreboardQuery } from '../services/matchAp
 
 export function Home() {
   return (
-    <div className="home-stage">
+    <div className="home-stage home-landing">
       <img src={homeHeroBg} alt="" aria-hidden="true" className="home-stage-bg" />
       <img src={homeBatter} alt="" aria-hidden="true" className="home-stage-batter" />
       <div aria-hidden="true" className="home-stage-overlay" />
 
       <HomeNavbar />
 
-      <main className="relative z-20 flex flex-1 items-center justify-center px-3 pt-4 pb-24 sm:px-6 md:py-8">
+      <main className="home-landing-main relative z-20 flex flex-1 items-center justify-center px-3 pt-4 pb-24 sm:px-6 md:py-8">
         <section className="home-hero-card" aria-labelledby="match-centre-heading">
           {/* Layer 1: green pitch mound, wooden stumps & flying glowing bails */}
           <CardBackArt />
 
           {/* Layer 2: kicker + bold title + bottom-aligned CTA */}
-          <div className="relative z-10 flex min-h-[300px] flex-col justify-between p-6 sm:min-h-[365px] sm:p-9">
+          <div className="home-landing-card-content relative z-10 flex min-h-[300px] flex-col justify-between p-6 sm:min-h-[365px] sm:p-9">
             <p className="inline-flex w-fit items-center gap-2 text-[11px] font-bold uppercase tracking-[0.18em] text-[#eefce5] drop-shadow-[0_1px_6px_rgba(0,0,0,0.5)] sm:text-xs">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true" className="shrink-0">
                 <path d="M4.5 19.5 14 10" stroke="#f7cb74" strokeWidth="2.6" strokeLinecap="round" />
